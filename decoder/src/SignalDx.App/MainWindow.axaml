@@ -1,0 +1,66 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:SignalDx.Controls"
+        xmlns:local="using:SignalDx"
+        x:Class="SignalDx.MainWindow"
+        x:DataType="local:MainWindow"
+        Title="Signal DX Digi Decoder"
+        Width="1180"
+        Height="760"
+        MinWidth="800"
+        MinHeight="480"
+        Background="#0B1220">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="#121A2B" Padding="12,8">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBlock Text="SIGNAL DX" FontWeight="Bold" FontSize="16" Foreground="#F2C14E" VerticalAlignment="Center"/>
+          <TextBlock Text="Digi Decoder" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+        </StackPanel>
+        <ComboBox x:Name="ModeBox" Grid.Column="1" Width="88" Margin="16,0,0,0" SelectedIndex="0" SelectionChanged="OnModeChanged">
+          <ComboBoxItem Content="FT8"/>
+          <ComboBoxItem Content="FT4"/>
+        </ComboBox>
+        <TextBlock x:Name="SlotText" Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="#C5D0DE" Text="FT8"/>
+        <ComboBox x:Name="DeviceBox" Grid.Column="4" MinWidth="240" MaxWidth="420" HorizontalAlignment="Right" Margin="12,0"/>
+        <Button x:Name="MonitorButton" Grid.Column="5" Content="Monitor" Margin="8,0,0,0" MinWidth="96" Click="OnMonitorClick"/>
+      </Grid>
+    </Border>
+    <Border DockPanel.Dock="Bottom" Background="#121A2B" Padding="12,6">
+      <TextBlock x:Name="StatusText" Foreground="#C5D0DE" FontSize="12" TextWrapping="Wrap"
+                 Text="Starting…"/>
+    </Border>
+    <Grid RowDefinitions="2*,220">
+      <controls:WaterfallControl x:Name="Waterfall" Grid.Row="0"/>
+      <Border Grid.Row="1" Background="#0E1626" BorderBrush="#1C2940" BorderThickness="0,1,0,0">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="78,52,64,72,*" Margin="12,6,12,2">
+            <TextBlock Text="UTC" Foreground="#8EA0B8"/>
+            <TextBlock Grid.Column="1" Text="SNR" Foreground="#8EA0B8"/>
+            <TextBlock Grid.Column="2" Text="DT" Foreground="#8EA0B8"/>
+            <TextBlock Grid.Column="3" Text="Hz" Foreground="#8EA0B8"/>
+            <TextBlock Grid.Column="4" Text="Message" Foreground="#8EA0B8"/>
+          </Grid>
+          <Grid>
+          <ListBox x:Name="DecodeList" Background="Transparent" BorderThickness="0"
+                   ItemsSource="{Binding Decodes}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="local:DecodeRow">
+                <Grid ColumnDefinitions="78,52,64,72,*">
+                  <TextBlock Text="{Binding Time}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Snr}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
+                  <TextBlock Grid.Column="2" Text="{Binding Dt}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
+                  <TextBlock Grid.Column="3" Text="{Binding Hz}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
+                  <TextBlock Grid.Column="4" Text="{Binding Message}" Foreground="{Binding Brush}" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock x:Name="EmptyDecodes" Margin="12,8" Foreground="#8EA0B8" TextWrapping="Wrap" IsHitTestVisible="False"
+                     Text="Start Monitor and leave it running through one full period. Decodes show up here when the slot ends."/>
+          </Grid>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>

@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>SignalDx</RootNamespace>
+    <AssemblyName>SignalDx</AssemblyName>
+    <ApplicationTitle>Signal DX Digi Decoder</ApplicationTitle>
+    <Version>3.0.4</Version>
+    <InformationalVersion>3.0.4-linux</InformationalVersion>
+    <Copyright>Copyright © 2026 CJ Schmit / SchmitForge Digital — K9CJS</Copyright>
+    <Authors>CJ Schmit / SchmitForge Digital — K9CJS</Authors>
+    <Company>SchmitForge Digital</Company>
+    <Product>Signal DX Digi Decoder</Product>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SignalDx.Core\SignalDx.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\assets\SignalDx.png" Link="Assets\SignalDx.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.2" />
+    <PackageReference Include="SoundFlow" Version="1.4.2" />
+  </ItemGroup>
+</Project>
