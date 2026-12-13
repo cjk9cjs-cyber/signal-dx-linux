@@ -91,7 +91,28 @@
       </Border>
 
       <Border Grid.Row="1" Background="#0B1220" ClipToBounds="True">
-        <controls:WaterfallControl x:Name="Waterfall"/>
+        <DockPanel>
+          <Border DockPanel.Dock="Bottom" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="0,1,0,0" Padding="8,4">
+            <WrapPanel VerticalAlignment="Center">
+              <TextBlock Text="Start" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,4,0"/>
+              <TextBox x:Name="StartBox" Width="60" Margin="0,0,12,0" LostFocus="OnWaterfallStart"/>
+              <TextBlock Text="Bins/Pixel" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,4,0"/>
+              <ComboBox x:Name="BinsBox" Width="56" Margin="0,0,12,0" SelectionChanged="OnWaterfallBins"/>
+              <TextBlock Text="N Avg" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,4,0"/>
+              <ComboBox x:Name="AvgBox" Width="56" Margin="0,0,12,0" SelectionChanged="OnWaterfallAvg"/>
+              <CheckBox x:Name="FlattenBox" Content="Flatten" Foreground="#C5D0DE" Margin="0,0,12,0" IsCheckedChanged="OnWaterfallFlatten"/>
+              <TextBlock Text="Gain" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,4,0"/>
+              <Slider x:Name="GainSlider" Width="120" Minimum="0" Maximum="80" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,0,4,0" ValueChanged="OnWaterfallGain"/>
+              <TextBlock x:Name="GainText" Foreground="#C5D0DE" VerticalAlignment="Center" MinWidth="24" Margin="0,0,12,0"/>
+              <TextBlock Text="Zero" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,4,0"/>
+              <Slider x:Name="ZeroSlider" Width="100" Minimum="0" Maximum="30" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,0,4,0" ValueChanged="OnWaterfallZero"/>
+              <TextBlock x:Name="ZeroText" Foreground="#C5D0DE" VerticalAlignment="Center" MinWidth="24" Margin="0,0,12,0"/>
+              <TextBlock Text="Scroll" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,4,0"/>
+              <ComboBox x:Name="RateBox" Width="56" SelectionChanged="OnWaterfallRate"/>
+            </WrapPanel>
+          </Border>
+          <controls:WaterfallControl x:Name="Waterfall"/>
+        </DockPanel>
       </Border>
 
       <Border Grid.Row="2" Background="#1C2940"/>

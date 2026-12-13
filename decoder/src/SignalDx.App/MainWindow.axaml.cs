@@ -261,6 +261,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         };
         LoadDevices();
         FillBands();
+        FillWaterfallControls();
         _cat.StatusChanged += OnCatStatus;
         _ = Task.Run(FindTools);
         _timing.Tick(DateTime.UtcNow);
@@ -366,6 +367,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         FillBands();
+        StartBox.Text = WaterfallStartHz().ToString(CultureInfo.InvariantCulture);
+        ApplyWaterfallView();
         UpdateStatus();
     }
 
@@ -397,6 +400,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Raise(nameof(FreqText));
         if (modeChanged)
             FillBands();
+        StartBox.Text = WaterfallStartHz().ToString(CultureInfo.InvariantCulture);
+        ApplyWaterfallView();
         UpdateStatus();
         _ = PushDialAsync();
     }
@@ -430,6 +435,127 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 p.Band.Equals(_settings.Band, StringComparison.OrdinalIgnoreCase));
         BandBox.SelectedIndex = match;
         _fillingBands = false;
+    }
+
+    void FillWaterfallControls()
+    {
+        _fillingBands = true;
+        StartBox.Text = WaterfallStartHz().ToString(CultureInfo.InvariantCulture);
+        FillIntCombo(BinsBox, 1, 6, WaterfallBins());
+        FillIntCombo(AvgBox, 1, 8, Math.Clamp(_settings.WaterfallAvg <= 0 ? 1 : _settings.WaterfallAvg, 1, 8));
+        int[] rates = [1, 2, 3, 5, 8, 12, 25];
+        RateBox.Items.Clear();
+        foreach (int rate in rates)
+            RateBox.Items.Add(rate);
+        int rateIndex = Array.IndexOf(rates, _settings.WaterfallRowsPerSecond);
+        RateBox.SelectedIndex = rateIndex >= 0 ? rateIndex : rates.Length - 1;
+        FlattenBox.IsChecked = _settings.WaterfallFlatten;
+        GainSlider.Value = Math.Clamp(_settings.WaterfallGain, 0, 80);
+        ZeroSlider.Value = Math.Clamp(_settings.WaterfallZero, 0, 30);
+        GainText.Text = ((int)GainSlider.Value).ToString(CultureInfo.InvariantCulture);
+        ZeroText.Text = ((int)ZeroSlider.Value).ToString(CultureInfo.InvariantCulture);
+        _fillingBands = false;
+        ApplyWaterfallView();
+    }
+
+    static void FillIntCombo(ComboBox box, int from, int to, int selected)
+    {
+        box.Items.Clear();
+        for (int n = from; n <= to; n++)
+            box.Items.Add(n);
+        box.SelectedItem = selected;
+    }
+
+    int WaterfallBins() => Math.Clamp(_settings.WaterfallBinsPerPixel <= 0 ? 4 : _settings.WaterfallBinsPerPixel, 1, 6);
+
+    int WaterfallStartHz()
+    {
+        bool wspr = _settings.Mode is "WSPR" or "WSPR2";
+        int raw = wspr ? _settings.WsprWaterfallStartHz : _settings.DigiWaterfallStartHz;
+        (double min, double max, double unit) = WaterfallRange();
+        double span = Math.Min(max - min, unit * WaterfallBins());
+        return (int)Math.Clamp(raw, min, Math.Max(min, max - span));
+    }
+
+    (double Min, double Max, double Unit) WaterfallRange() =>
+        _settings.Mode is "WSPR" or "WSPR2" ? (1400, 1600, 50) : (0, 4500, 750);
+
+    void ApplyWaterfallView()
+    {
+        (double min, double max, double unit) = WaterfallRange();
+        double span = Math.Min(max - min, unit * WaterfallBins());
+        double start = WaterfallStartHz();
+        if (start + span > max)
+            start = Math.Max(min, max - span);
+        Waterfall.SetSpan(start, start + span);
+        Waterfall.Gain = (int)Math.Round(GainSlider.Value);
+        Waterfall.Zero = (int)Math.Round(ZeroSlider.Value);
+        Waterfall.Flatten = FlattenBox.IsChecked == true;
+        Waterfall.AverageCount = AvgBox.SelectedItem is int avg ? avg : 1;
+        Waterfall.RowsPerSecond = RateBox.SelectedItem is int rate ? rate : 25;
+    }
+
+    void OnWaterfallStart(object? sender, RoutedEventArgs e)
+    {
+        if (!_uiReady) return;
+        if (!int.TryParse(StartBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int hz))
+            return;
+        if (_settings.Mode is "WSPR" or "WSPR2")
+            _settings.WsprWaterfallStartHz = hz;
+        else
+            _settings.DigiWaterfallStartHz = hz;
+        StartBox.Text = WaterfallStartHz().ToString(CultureInfo.InvariantCulture);
+        ApplyWaterfallView();
+    }
+
+    void OnWaterfallBins(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady || _fillingBands) return;
+        if (BinsBox.SelectedItem is not int bins) return;
+        _settings.WaterfallBinsPerPixel = bins;
+        StartBox.Text = WaterfallStartHz().ToString(CultureInfo.InvariantCulture);
+        ApplyWaterfallView();
+    }
+
+    void OnWaterfallAvg(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady || _fillingBands) return;
+        if (AvgBox.SelectedItem is int avg)
+            _settings.WaterfallAvg = avg;
+        ApplyWaterfallView();
+    }
+
+    void OnWaterfallRate(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady || _fillingBands) return;
+        if (RateBox.SelectedItem is int rate)
+            _settings.WaterfallRowsPerSecond = rate;
+        ApplyWaterfallView();
+    }
+
+    void OnWaterfallFlatten(object? sender, RoutedEventArgs e)
+    {
+        if (!_uiReady || _fillingBands) return;
+        _settings.WaterfallFlatten = FlattenBox.IsChecked == true;
+        ApplyWaterfallView();
+    }
+
+    void OnWaterfallGain(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        int gain = (int)Math.Round(e.NewValue);
+        GainText.Text = gain.ToString(CultureInfo.InvariantCulture);
+        if (!_uiReady || _fillingBands) return;
+        _settings.WaterfallGain = gain;
+        Waterfall.Gain = gain;
+    }
+
+    void OnWaterfallZero(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        int zero = (int)Math.Round(e.NewValue);
+        ZeroText.Text = zero.ToString(CultureInfo.InvariantCulture);
+        if (!_uiReady || _fillingBands) return;
+        _settings.WaterfallZero = zero;
+        Waterfall.Zero = zero;
     }
 
     void OnSettingsClick(object? sender, RoutedEventArgs e)
