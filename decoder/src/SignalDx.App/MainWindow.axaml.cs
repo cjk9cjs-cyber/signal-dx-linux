@@ -1,5 +1,10 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using SignalDx.Audio;
 using SignalDx.Cat;
@@ -10,9 +15,10 @@ using SignalDx.Services;
 
 namespace SignalDx;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Window, INotifyPropertyChanged
 {
     const int MaxDecodeRows = 300;
+    const string TxLater = "Transmit is not in this Linux build yet.";
 
     readonly AudioCaptureService _audio = new();
     readonly SpectrumAnalyzer _spectrum = new(2048);
@@ -22,20 +28,42 @@ public partial class MainWindow : Window
     readonly StationSettings _settings;
     IReadOnlyList<AudioInput> _inputs = [];
     string _tools = "Looking for jtdxjt9, ft8code, and rigctld…";
+    string _status = "Starting…";
+    string _utcClock = "";
+    string _slotLabel = "";
+    string _rxLevelText = "off";
+    string _freeText = "";
+    string _dxCall = "";
+    string _dxGrid = "";
+    string _report = "+00";
+    double _slotProgress;
+    double _rxLevel;
     int _decodeSeq;
     bool _uiReady;
 
-    public ObservableCollection<DecodeRow> Decodes { get; } = new();
+    public ObservableCollection<DecodeRow> BandActivity { get; } = new();
+    public ObservableCollection<DecodeRow> RxActivity { get; } = new();
+    public ObservableCollection<MacroLine> Macros { get; } = new();
+
+    PropertyChangedEventHandler? _notify;
+
+    event PropertyChangedEventHandler? INotifyPropertyChanged.PropertyChanged
+    {
+        add => _notify += value;
+        remove => _notify -= value;
+    }
 
     public MainWindow()
     {
-        InitializeComponent();
-        DataContext = this;
         _settings = new SettingsStore().Load();
         if (string.IsNullOrWhiteSpace(_settings.Mode))
             _settings.Mode = "FT8";
+        _dxCall = "";
         _timing.SetMode(_settings.Mode);
-        _uiReady = true;
+        InitializeComponent();
+        RefreshMacros();
+        _freeText = Macros.Count > 0 ? Macros[0].Preview : "";
+        DataContext = this;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         _timer.Tick += (_, _) => OnTick();
         Opened += (_, _) => OnOpened();
@@ -47,13 +75,187 @@ public partial class MainWindow : Window
         };
     }
 
+    public string MyCall
+    {
+        get => _settings.MyCall;
+        set
+        {
+            _settings.MyCall = (value ?? "").Trim().ToUpperInvariant();
+            Raise();
+            RefreshMacros();
+        }
+    }
+
+    public string MyGrid
+    {
+        get => _settings.MyGrid;
+        set
+        {
+            _settings.MyGrid = (value ?? "").Trim().ToUpperInvariant();
+            Raise();
+            RefreshMacros();
+        }
+    }
+
+    public string Band
+    {
+        get => _settings.Band;
+        set
+        {
+            _settings.Band = (value ?? "").Trim();
+            Raise();
+        }
+    }
+
+    public string DialText
+    {
+        get => _settings.DialMhz.ToString("0.###", CultureInfo.InvariantCulture);
+        set
+        {
+            if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double mhz) ||
+                double.TryParse(value, NumberStyles.Float, CultureInfo.CurrentCulture, out mhz))
+                _settings.DialMhz = mhz;
+            Raise();
+            Raise(nameof(FreqText));
+        }
+    }
+
+    public string DxCall
+    {
+        get => _dxCall;
+        set
+        {
+            _dxCall = (value ?? "").Trim().ToUpperInvariant();
+            Raise();
+            RefreshMacros();
+        }
+    }
+
+    public string DxGrid
+    {
+        get => _dxGrid;
+        set
+        {
+            _dxGrid = (value ?? "").Trim().ToUpperInvariant();
+            Raise();
+        }
+    }
+
+    public string Report
+    {
+        get => _report;
+        set
+        {
+            _report = string.IsNullOrWhiteSpace(value) ? "+00" : value.Trim();
+            Raise();
+            RefreshMacros();
+        }
+    }
+
+    public string FreeText
+    {
+        get => _freeText;
+        set => Set(ref _freeText, value ?? "");
+    }
+
+    public string PhaseLabel => "Idle";
+    public string UtcClock => _utcClock;
+    public string SlotLabel => _slotLabel;
+    public string Status => _status;
+    public string RxLevelText => _rxLevelText;
+    public double SlotProgress => _slotProgress;
+    public double RxLevel => _rxLevel;
+
+    public string FreqText
+    {
+        get
+        {
+            double mhz = _settings.DialMhz + _settings.RxHz / 1_000_000.0;
+            return mhz.ToString("0.000000", CultureInfo.InvariantCulture) + " MHz";
+        }
+    }
+
+    public bool AutoSequence
+    {
+        get => _settings.AutoSequence;
+        set
+        {
+            _settings.AutoSequence = value;
+            Raise();
+        }
+    }
+
+    public bool TxEven
+    {
+        get => _settings.TxEven;
+        set
+        {
+            _settings.TxEven = value;
+            Raise();
+        }
+    }
+
+    public bool LockTxToRx
+    {
+        get => _settings.LockTxToRx;
+        set
+        {
+            _settings.LockTxToRx = value;
+            if (value)
+                _settings.TxHz = _settings.RxHz;
+            Raise();
+            Raise(nameof(TxHzText));
+        }
+    }
+
+    public string RxHzText
+    {
+        get => _settings.RxHz.ToString(CultureInfo.InvariantCulture);
+        set
+        {
+            if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int hz))
+            {
+                _settings.RxHz = Math.Clamp(hz, 0, 5000);
+                if (_settings.LockTxToRx)
+                    _settings.TxHz = _settings.RxHz;
+            }
+
+            Raise();
+            Raise(nameof(TxHzText));
+            Raise(nameof(FreqText));
+        }
+    }
+
+    public string TxHzText
+    {
+        get => _settings.TxHz.ToString(CultureInfo.InvariantCulture);
+        set
+        {
+            if (_settings.LockTxToRx)
+            {
+                Raise();
+                return;
+            }
+
+            if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int hz))
+                _settings.TxHz = Math.Clamp(hz, 0, 5000);
+            Raise();
+        }
+    }
+
     void OnOpened()
     {
         TryLoadIcon();
-        ModeBox.SelectedIndex = _settings.Mode.Equals("FT4", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        ModeBox.SelectedIndex = _settings.Mode.ToUpperInvariant() switch
+        {
+            "FT4" => 1,
+            "WSPR" or "WSPR2" => 2,
+            _ => 0
+        };
         LoadDevices();
         _ = Task.Run(FindTools);
         _timing.Tick(DateTime.UtcNow);
+        _uiReady = true;
         _timer.Start();
         UpdateStatus();
     }
@@ -63,8 +265,10 @@ public partial class MainWindow : Window
         try
         {
             string path = Path.Combine(AppContext.BaseDirectory, "Assets", "SignalDx.png");
-            if (File.Exists(path))
-                Icon = new WindowIcon(path);
+            if (!File.Exists(path)) return;
+            var bitmap = new Bitmap(path);
+            Icon = new WindowIcon(bitmap);
+            LogoImage.Source = bitmap;
         }
         catch
         {
@@ -117,6 +321,8 @@ public partial class MainWindow : Window
         string ft8 = NameOf(Ft8CodePaths.FindFt8Code());
         string rig = NameOf(HamlibPaths.FindRigctld());
         string text = $"jtdxjt9: {jt9}    ft8code: {ft8}    rigctld: {rig}";
+        if (jt9.EndsWith("/jt9", StringComparison.Ordinal) || jt9.EndsWith("\\jt9.exe", StringComparison.OrdinalIgnoreCase))
+            text += "    System jt9 is not the bundled JTDX decoder (Tools/JTDX/jtdxjt9).";
         Dispatcher.UIThread.Post(() =>
         {
             _tools = text;
@@ -130,29 +336,26 @@ public partial class MainWindow : Window
     void OnModeChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (!_uiReady) return;
-        string mode = ModeBox.SelectedIndex == 1 ? "FT4" : "FT8";
+        string mode = ModeBox.SelectedIndex switch
+        {
+            1 => "FT4",
+            2 => "WSPR2",
+            _ => "FT8"
+        };
         _settings.Mode = mode;
         _timing.SetMode(mode);
         UpdateStatus();
     }
 
-    void OnMonitorClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    void OnMonitorClick(object? sender, RoutedEventArgs e)
     {
-        if (_audio.IsRunning)
-        {
-            _audio.Stop();
-            MonitorButton.Content = "Monitor";
-            UpdateStatus();
-            return;
-        }
-
+        if (_audio.IsRunning) return;
         int index = DeviceBox.SelectedIndex;
         if (index < 0 || index >= _inputs.Count) return;
 
         try
         {
             _audio.Start(_inputs[index].Index);
-            MonitorButton.Content = "Stop";
         }
         catch (Exception ex)
         {
@@ -160,6 +363,34 @@ public partial class MainWindow : Window
         }
 
         UpdateStatus();
+    }
+
+    void OnStopClick(object? sender, RoutedEventArgs e)
+    {
+        _audio.Stop();
+        UpdateStatus();
+    }
+
+    void OnTxNotReady(object? sender, RoutedEventArgs e) =>
+        SetTools(TxLater);
+
+    void OnMacroClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: MacroLine line })
+            FreeText = line.Preview;
+        SetTools(TxLater);
+    }
+
+    void OnClearBand(object? sender, RoutedEventArgs e)
+    {
+        BandActivity.Clear();
+        EmptyBand.IsVisible = true;
+    }
+
+    void OnClearRx(object? sender, RoutedEventArgs e)
+    {
+        RxActivity.Clear();
+        EmptyRx.IsVisible = true;
     }
 
     void OnTick()
@@ -173,9 +404,26 @@ public partial class MainWindow : Window
 
     void PaintWaterfall()
     {
-        if (!_audio.IsRunning) return;
+        if (!_audio.IsRunning)
+        {
+            Set(ref _rxLevel, 0, nameof(RxLevel));
+            Set(ref _rxLevelText, "off", nameof(RxLevelText));
+            return;
+        }
+
         float[] samples = _audio.CopyRecent(2048.0 / AudioCaptureService.SampleRate);
         if (samples.Length < 256) return;
+
+        float peak = 0;
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float a = Math.Abs(samples[i]);
+            if (a > peak) peak = a;
+        }
+
+        double db = peak <= 1e-9 ? -120 : 20 * Math.Log10(peak);
+        Set(ref _rxLevel, Math.Clamp((db + 60) / 60, 0, 1), nameof(RxLevel));
+        Set(ref _rxLevelText, $"{db:0} dB", nameof(RxLevelText));
         _spectrum.Analyze(samples);
         Waterfall.Push(_spectrum.MagnitudesDb);
     }
@@ -186,9 +434,15 @@ public partial class MainWindow : Window
         double slotSec = _timing.SlotSeconds > 0 ? _timing.SlotSeconds : 15;
         DateTime slotUtc = _timing.UtcNow.AddSeconds(-slotSec);
 
+        if (_timing.IsWspr)
+        {
+            SetTools("WSPR decode is not in this Linux build yet.");
+            return;
+        }
+
         if (!_decoder.IsAvailable(_settings.JtdxJt9Path))
         {
-            SetTools("jtdxjt9 was not found. Install JTDX and leave jtdxjt9 on PATH.");
+            SetTools("jtdxjt9 was not found next to the app or on PATH.");
             return;
         }
 
@@ -239,12 +493,30 @@ public partial class MainWindow : Window
     void AddHits(IReadOnlyList<DecodeHit> hits)
     {
         for (int i = hits.Count - 1; i >= 0; i--)
-            Decodes.Insert(0, DecodeRow.From(hits[i]));
+        {
+            DecodeRow row = DecodeRow.From(hits[i]);
+            BandActivity.Insert(0, row);
+            if (Math.Abs(hits[i].Hz - _settings.RxHz) <= 50)
+                RxActivity.Insert(0, row);
+        }
 
-        while (Decodes.Count > MaxDecodeRows)
-            Decodes.RemoveAt(Decodes.Count - 1);
+        while (BandActivity.Count > MaxDecodeRows)
+            BandActivity.RemoveAt(BandActivity.Count - 1);
+        while (RxActivity.Count > MaxDecodeRows)
+            RxActivity.RemoveAt(RxActivity.Count - 1);
 
-        EmptyDecodes.IsVisible = Decodes.Count == 0;
+        EmptyBand.IsVisible = BandActivity.Count == 0;
+        EmptyRx.IsVisible = RxActivity.Count == 0;
+    }
+
+    void RefreshMacros()
+    {
+        string report = string.IsNullOrWhiteSpace(_report) ? "+00" : _report;
+        Macros.Clear();
+        foreach (TxMacro macro in Ft8MessageBuilder.DefaultMacros)
+            Macros.Add(new MacroLine(macro.Label, Ft8MessageBuilder.Build(macro.Template, _settings, _dxCall, report)));
+        foreach (CustomMacroEntry custom in Ft8MessageBuilder.DefaultCustomMacros)
+            Macros.Add(new MacroLine(custom.Label, Ft8MessageBuilder.Build(custom.Template, _settings, _dxCall, report)));
     }
 
     void SetTools(string text)
@@ -266,10 +538,21 @@ public partial class MainWindow : Window
     void UpdateStatus()
     {
         string slot = $"{_timing.Mode}  {_timing.SecondsIntoSlot:00.0}/{_timing.SlotSeconds:0.#}s  {(_timing.IsEvenSlot ? "even" : "odd")}";
-        SlotText.Text = slot;
-        string audio = _audio.IsRunning
-            ? $"Monitoring {_audio.DeviceName}"
-            : "Monitor off";
-        StatusText.Text = audio + "    " + _tools;
+        Set(ref _slotLabel, slot, nameof(SlotLabel));
+        Set(ref _slotProgress, _timing.Progress, nameof(SlotProgress));
+        Set(ref _utcClock, DateTime.UtcNow.ToString("HH:mm:ss", CultureInfo.InvariantCulture), nameof(UtcClock));
+        Raise(nameof(FreqText));
+        string audio = _audio.IsRunning ? $"Monitoring {_audio.DeviceName}" : "Monitor off";
+        Set(ref _status, audio + "    " + _tools, nameof(Status));
     }
+
+    void Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        Raise(name);
+    }
+
+    void Raise([CallerMemberName] string? name = null) =>
+        _notify?.Invoke(this, new PropertyChangedEventArgs(name));
 }

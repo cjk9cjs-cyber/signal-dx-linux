@@ -9,6 +9,8 @@ public sealed class DecodeRow
     public required string Snr { get; init; }
     public required string Dt { get; init; }
     public required string Hz { get; init; }
+    public required string Miles { get; init; }
+    public required string Country { get; init; }
     public required string Message { get; init; }
     public required IBrush Brush { get; init; }
 
@@ -21,8 +23,22 @@ public sealed class DecodeRow
             Snr = hit.SnrDb.ToString("+0;-0;0"),
             Dt = hit.Dt.ToString("+0.0;-0.0;0.0"),
             Hz = hit.Hz.ToString(),
+            Miles = hit.DistanceText,
+            Country = hit.CountryText,
             Message = hit.Message,
             Brush = new SolidColorBrush(Color.Parse(color))
         };
     }
+}
+
+public sealed class MacroLine
+{
+    public MacroLine(string label, string preview)
+    {
+        Label = label;
+        Preview = preview;
+    }
+
+    public string Label { get; }
+    public string Preview { get; }
 }

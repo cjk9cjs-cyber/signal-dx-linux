@@ -4,63 +4,197 @@
         xmlns:local="using:SignalDx"
         x:Class="SignalDx.MainWindow"
         x:DataType="local:MainWindow"
-        Title="Signal DX Digi Decoder"
-        Width="1180"
-        Height="760"
-        MinWidth="800"
-        MinHeight="480"
+        Title="Signal DX Digi Decoder — Digi Console"
+        Width="1440"
+        Height="920"
+        MinWidth="980"
+        MinHeight="640"
         Background="#0B1220">
   <DockPanel>
-    <Border DockPanel.Dock="Top" Background="#121A2B" Padding="12,8">
-      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto">
-        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <TextBlock Text="SIGNAL DX" FontWeight="Bold" FontSize="16" Foreground="#F2C14E" VerticalAlignment="Center"/>
-          <TextBlock Text="Digi Decoder" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+    <Border DockPanel.Dock="Top" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="0,0,0,1" Padding="10,8">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Image x:Name="LogoImage" Width="40" Height="40"/>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="SIGNAL DX" FontSize="20" FontWeight="Bold" Foreground="#F2C14E"/>
+              <TextBlock Text="Digi Decoder" FontSize="12" Foreground="#8EA0B8" HorizontalAlignment="Center"/>
+            </StackPanel>
+          </StackPanel>
+          <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0,12,0">
+            <TextBlock Text="My Call" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBox Width="90" Text="{Binding MyCall, UpdateSourceTrigger=LostFocus}"/>
+            <TextBlock Text="Grid" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
+            <TextBox Width="64" Text="{Binding MyGrid, UpdateSourceTrigger=LostFocus}"/>
+            <TextBlock Text="Mode" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
+            <ComboBox x:Name="ModeBox" Width="88" SelectedIndex="0" SelectionChanged="OnModeChanged">
+              <ComboBoxItem Content="FT8"/>
+              <ComboBoxItem Content="FT4"/>
+              <ComboBoxItem Content="WSPR2"/>
+            </ComboBox>
+            <TextBlock Text="Band" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
+            <TextBox Width="52" Text="{Binding Band, UpdateSourceTrigger=LostFocus}"/>
+            <TextBlock Text="Dial" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
+            <TextBox Width="84" Text="{Binding DialText, UpdateSourceTrigger=LostFocus}"/>
+            <TextBlock Text="MHz" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="4,0,0,0"/>
+          </WrapPanel>
+          <StackPanel Grid.Column="2" VerticalAlignment="Center">
+            <TextBlock Text="{Binding UtcClock}" FontSize="22" FontWeight="Bold" Foreground="#7DFFB3" HorizontalAlignment="Right"/>
+            <TextBlock Text="{Binding FreqText}" FontSize="14" Foreground="#F2C14E" HorizontalAlignment="Right"/>
+          </StackPanel>
+        </Grid>
+        <WrapPanel VerticalAlignment="Center">
+          <TextBlock Text="DX" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,6,0"/>
+          <TextBox Width="100" Text="{Binding DxCall, UpdateSourceTrigger=LostFocus}"/>
+          <TextBlock Text="Grid" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
+          <TextBox Width="64" Text="{Binding DxGrid, UpdateSourceTrigger=LostFocus}"/>
+          <TextBlock Text="Rpt" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
+          <TextBox Width="52" Text="{Binding Report, UpdateSourceTrigger=LostFocus}"/>
+          <TextBlock Text="Phase" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,6,0"/>
+          <TextBlock Text="{Binding PhaseLabel}" Foreground="#7DFFB3" VerticalAlignment="Center" Width="90"/>
+          <TextBlock Text="Audio" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,6,0"/>
+          <ComboBox x:Name="DeviceBox" MinWidth="220" MaxWidth="360"/>
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Bottom" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="0,1,0,0" Padding="10,6">
+      <Grid ColumnDefinitions="2*,220">
+        <TextBlock Text="{Binding Status}" Foreground="#8EA0B8" VerticalAlignment="Center" TextWrapping="Wrap"/>
+        <StackPanel Grid.Column="1" Margin="12,0,0,0">
+          <TextBlock Text="{Binding SlotLabel}" Foreground="#C5D0DE" HorizontalAlignment="Right" Margin="0,0,0,4"/>
+          <ProgressBar Minimum="0" Maximum="1" Value="{Binding SlotProgress}" Height="8"/>
         </StackPanel>
-        <ComboBox x:Name="ModeBox" Grid.Column="1" Width="88" Margin="16,0,0,0" SelectedIndex="0" SelectionChanged="OnModeChanged">
-          <ComboBoxItem Content="FT8"/>
-          <ComboBoxItem Content="FT4"/>
-        </ComboBox>
-        <TextBlock x:Name="SlotText" Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="#C5D0DE" Text="FT8"/>
-        <ComboBox x:Name="DeviceBox" Grid.Column="4" MinWidth="240" MaxWidth="420" HorizontalAlignment="Right" Margin="12,0"/>
-        <Button x:Name="MonitorButton" Grid.Column="5" Content="Monitor" Margin="8,0,0,0" MinWidth="96" Click="OnMonitorClick"/>
       </Grid>
     </Border>
-    <Border DockPanel.Dock="Bottom" Background="#121A2B" Padding="12,6">
-      <TextBlock x:Name="StatusText" Foreground="#C5D0DE" FontSize="12" TextWrapping="Wrap"
-                 Text="Starting…"/>
-    </Border>
-    <Grid RowDefinitions="2*,220">
-      <controls:WaterfallControl x:Name="Waterfall" Grid.Row="0"/>
-      <Border Grid.Row="1" Background="#0E1626" BorderBrush="#1C2940" BorderThickness="0,1,0,0">
-        <DockPanel>
-          <Grid DockPanel.Dock="Top" ColumnDefinitions="78,52,64,72,*" Margin="12,6,12,2">
-            <TextBlock Text="UTC" Foreground="#8EA0B8"/>
-            <TextBlock Grid.Column="1" Text="SNR" Foreground="#8EA0B8"/>
-            <TextBlock Grid.Column="2" Text="DT" Foreground="#8EA0B8"/>
-            <TextBlock Grid.Column="3" Text="Hz" Foreground="#8EA0B8"/>
-            <TextBlock Grid.Column="4" Text="Message" Foreground="#8EA0B8"/>
-          </Grid>
-          <Grid>
-          <ListBox x:Name="DecodeList" Background="Transparent" BorderThickness="0"
-                   ItemsSource="{Binding Decodes}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="local:DecodeRow">
-                <Grid ColumnDefinitions="78,52,64,72,*">
-                  <TextBlock Text="{Binding Time}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
-                  <TextBlock Grid.Column="1" Text="{Binding Snr}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
-                  <TextBlock Grid.Column="2" Text="{Binding Dt}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
-                  <TextBlock Grid.Column="3" Text="{Binding Hz}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
-                  <TextBlock Grid.Column="4" Text="{Binding Message}" Foreground="{Binding Brush}" TextTrimming="CharacterEllipsis"/>
-                </Grid>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-          <TextBlock x:Name="EmptyDecodes" Margin="12,8" Foreground="#8EA0B8" TextWrapping="Wrap" IsHitTestVisible="False"
-                     Text="Start Monitor and leave it running through one full period. Decodes show up here when the slot ends."/>
-          </Grid>
-        </DockPanel>
+
+    <Grid RowDefinitions="Auto,2.2*,4,3.5*">
+      <Border Background="#121A2B" BorderBrush="#1C2940" BorderThickness="0,0,0,1" Padding="8,6">
+        <WrapPanel VerticalAlignment="Center">
+          <Button x:Name="MonitorButton" Content="Monitor" MinWidth="88" Click="OnMonitorClick"/>
+          <Button Content="Stop" MinWidth="64" Margin="6,0,0,0" Click="OnStopClick"/>
+          <TextBlock Text="Rx level" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,6,0"/>
+          <ProgressBar Width="140" Height="12" Minimum="0" Maximum="1" Value="{Binding RxLevel}" VerticalAlignment="Center"/>
+          <TextBlock Text="{Binding RxLevelText}" Foreground="#C5D0DE" VerticalAlignment="Center" MinWidth="72" Margin="8,0,0,0"/>
+          <Button Content="Enable TX" Margin="8,0,0,0" Click="OnTxNotReady"/>
+          <Button Content="Halt Tx" Margin="6,0,0,0" Click="OnTxNotReady"/>
+          <Button Content="Tune" Margin="6,0,0,0" Click="OnTxNotReady"/>
+          <CheckBox Content="Auto seq" IsChecked="{Binding AutoSequence}" Margin="14,0,0,0" Foreground="#C5D0DE"/>
+          <CheckBox Content="TX even" IsChecked="{Binding TxEven}" Margin="12,0,0,0" Foreground="#C5D0DE"/>
+          <CheckBox Content="Lock Tx=Rx" IsChecked="{Binding LockTxToRx}" Margin="12,0,0,0" Foreground="#C5D0DE"/>
+          <TextBlock Text="Rx" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,6,0"/>
+          <TextBox Width="56" Text="{Binding RxHzText, UpdateSourceTrigger=LostFocus}"/>
+          <TextBlock Text="Tx" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="8,0,6,0"/>
+          <TextBox Width="56" Text="{Binding TxHzText, UpdateSourceTrigger=LostFocus}"/>
+        </WrapPanel>
       </Border>
+
+      <Border Grid.Row="1" Background="#0B1220" ClipToBounds="True">
+        <controls:WaterfallControl x:Name="Waterfall"/>
+      </Border>
+
+      <Border Grid.Row="2" Background="#1C2940"/>
+
+      <Grid Grid.Row="3" ColumnDefinitions="1.4*,1,*,1,0.9*">
+        <Border Background="#0E1626" BorderBrush="#1C2940" BorderThickness="0,1,0,0">
+          <DockPanel>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="8,6">
+              <TextBlock Text="BAND ACTIVITY" FontWeight="SemiBold" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" Content="Clear" Padding="8,2" Click="OnClearBand"/>
+            </Grid>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="70,40,44,48,40,110,*" Margin="8,0,8,2">
+              <TextBlock Text="UTC" Foreground="#8EA0B8"/>
+              <TextBlock Grid.Column="1" Text="dB" Foreground="#8EA0B8"/>
+              <TextBlock Grid.Column="2" Text="DT" Foreground="#8EA0B8"/>
+              <TextBlock Grid.Column="3" Text="Hz" Foreground="#8EA0B8"/>
+              <TextBlock Grid.Column="4" Text="mi" Foreground="#8EA0B8"/>
+              <TextBlock Grid.Column="5" Text="Country" Foreground="#8EA0B8"/>
+              <TextBlock Grid.Column="6" Text="Message" Foreground="#8EA0B8"/>
+            </Grid>
+            <Grid>
+              <ListBox ItemsSource="{Binding BandActivity}" Background="Transparent" BorderThickness="0">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="local:DecodeRow">
+                    <Grid ColumnDefinitions="70,40,44,48,40,110,*">
+                      <TextBlock Text="{Binding Time}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Snr}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Dt}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
+                      <TextBlock Grid.Column="3" Text="{Binding Hz}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
+                      <TextBlock Grid.Column="4" Text="{Binding Miles}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
+                      <TextBlock Grid.Column="5" Text="{Binding Country}" Foreground="{Binding Brush}" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Grid.Column="6" Text="{Binding Message}" Foreground="{Binding Brush}" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock x:Name="EmptyBand" Margin="8,4" Foreground="#8EA0B8" TextWrapping="Wrap" IsHitTestVisible="False"
+                         Text="Start Monitor and leave it running through one full period. Decodes show up here when the slot ends."/>
+            </Grid>
+          </DockPanel>
+        </Border>
+
+        <Border Grid.Column="1" Background="#1C2940"/>
+
+        <Border Grid.Column="2" Background="#0E1626" BorderBrush="#1C2940" BorderThickness="0,1,0,0">
+          <DockPanel>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="8,6">
+              <TextBlock Text="RX FREQUENCY" FontWeight="SemiBold" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" Content="Clear" Padding="8,2" Click="OnClearRx"/>
+            </Grid>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="70,40,48,*" Margin="8,0,8,2">
+              <TextBlock Text="UTC" Foreground="#8EA0B8"/>
+              <TextBlock Grid.Column="1" Text="dB" Foreground="#8EA0B8"/>
+              <TextBlock Grid.Column="2" Text="Hz" Foreground="#8EA0B8"/>
+              <TextBlock Grid.Column="3" Text="Message" Foreground="#8EA0B8"/>
+            </Grid>
+            <Grid>
+              <ListBox ItemsSource="{Binding RxActivity}" Background="Transparent" BorderThickness="0">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="local:DecodeRow">
+                    <Grid ColumnDefinitions="70,40,48,*">
+                      <TextBlock Text="{Binding Time}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Snr}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Hz}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
+                      <TextBlock Grid.Column="3" Text="{Binding Message}" Foreground="{Binding Brush}" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock x:Name="EmptyRx" Margin="8,4" Foreground="#8EA0B8" TextWrapping="Wrap" IsHitTestVisible="False"
+                         Text="Stations within 50 Hz of the Rx frequency land here."/>
+            </Grid>
+          </DockPanel>
+        </Border>
+
+        <Border Grid.Column="3" Background="#1C2940"/>
+
+        <Border Grid.Column="4" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1,1,0,0" Padding="8">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="TX MACROS" FontWeight="SemiBold" Foreground="#8EA0B8" Margin="0,0,0,8"/>
+            <TextBox DockPanel.Dock="Bottom" Margin="0,8,0,0" Text="{Binding FreeText, UpdateSourceTrigger=PropertyChanged}"
+                     Watermark="Free text"/>
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl ItemsSource="{Binding Macros}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Columns="2"/>
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="local:MacroLine">
+                    <Button Margin="0,0,6,6" MinHeight="46" Click="OnMacroClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Label}" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                        <TextBlock Text="{Binding Preview}" FontSize="11" Opacity="0.85" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+      </Grid>
     </Grid>
   </DockPanel>
 </Window>
