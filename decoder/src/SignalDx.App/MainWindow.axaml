@@ -33,12 +33,13 @@
               <ComboBoxItem Content="WSPR2"/>
             </ComboBox>
             <TextBlock Text="Band" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
-            <TextBox Width="52" Text="{Binding Band, UpdateSourceTrigger=LostFocus}"/>
+            <ComboBox x:Name="BandBox" Width="210" SelectionChanged="OnBandChanged"/>
             <TextBlock Text="Dial" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
             <TextBox Width="84" Text="{Binding DialText, UpdateSourceTrigger=LostFocus}"/>
             <TextBlock Text="MHz" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="4,0,0,0"/>
           </WrapPanel>
           <StackPanel Grid.Column="2" VerticalAlignment="Center">
+            <Button Content="Settings" HorizontalAlignment="Right" Margin="0,0,0,6" MinWidth="88" Click="OnSettingsClick"/>
             <TextBlock Text="{Binding UtcClock}" FontSize="22" FontWeight="Bold" Foreground="#7DFFB3" HorizontalAlignment="Right"/>
             <TextBlock Text="{Binding FreqText}" FontSize="14" Foreground="#F2C14E" HorizontalAlignment="Right"/>
           </StackPanel>

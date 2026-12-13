@@ -1,0 +1,75 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SignalDx.SettingsWindow"
+        Title="Signal DX Digi Decoder — Settings"
+        Width="760"
+        Height="640"
+        MinWidth="640"
+        MinHeight="480"
+        Background="#0B1220"
+        WindowStartupLocation="CenterOwner">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="0,1,0,0" Padding="12,8">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="StatusText" Foreground="#8EA0B8" VerticalAlignment="Center" TextWrapping="Wrap"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Content="Save" MinWidth="72" Click="OnSave"/>
+          <Button Content="Close" MinWidth="72" Click="OnClose"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <ScrollViewer>
+      <StackPanel Margin="16" Spacing="12">
+        <TextBlock Text="HAMLIB / CAT" FontWeight="Bold" Foreground="#F2C14E" FontSize="16"/>
+        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+          <TextBlock Text="Backend" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+          <ComboBox x:Name="BackendBox" Grid.Column="1"/>
+          <TextBlock Grid.Row="1" Text="Model filter" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+          <TextBox x:Name="ModelFilter" Grid.Row="1" Grid.Column="1" Watermark="7300, Icom, FT-991" TextChanged="OnModelFilterChanged"/>
+          <TextBlock Grid.Row="2" Text="Hamlib model" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+          <ComboBox x:Name="ModelBox" Grid.Row="2" Grid.Column="1" MaxDropDownHeight="280"/>
+          <TextBlock Grid.Row="3" Text="Device" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+          <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="180,*,Auto">
+            <ComboBox x:Name="DeviceBox" SelectionChanged="OnDevicePicked"/>
+            <TextBox x:Name="DevicePath" Grid.Column="1" Margin="8,0,0,0"/>
+            <Button Grid.Column="2" Content="Ports" Margin="8,0,0,0" Click="OnRefreshPorts"/>
+          </Grid>
+          <TextBlock Grid.Row="4" Text="TCP host" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+          <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="*,120,80">
+            <TextBox x:Name="HostBox"/>
+            <TextBlock Grid.Column="1" Text="rigctld port" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,8,0"/>
+            <TextBox x:Name="PortBox" Grid.Column="2"/>
+          </Grid>
+          <TextBlock Grid.Row="5" Text="Serial" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+          <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="*,120,80">
+            <TextBox x:Name="SerialBox"/>
+            <TextBlock Grid.Column="1" Text="Baud" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,8,0"/>
+            <TextBox x:Name="BaudBox" Grid.Column="2"/>
+          </Grid>
+          <TextBlock Grid.Row="6" Text="rigctld path" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+          <Grid Grid.Row="6" Grid.Column="1" ColumnDefinitions="*,Auto">
+            <TextBox x:Name="RigctldBox"/>
+            <Button Grid.Column="1" Content="Find" Margin="8,0,0,0" Click="OnFindRigctld"/>
+          </Grid>
+          <TextBlock Grid.Row="7" Text="Mode" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+          <ComboBox x:Name="ModeBox" Grid.Row="7" Grid.Column="1" HorizontalAlignment="Left" Width="140"/>
+        </Grid>
+        <WrapPanel Orientation="Horizontal">
+          <CheckBox x:Name="AutoStartBox" Content="Auto-start rigctld" Foreground="#C5D0DE" Margin="0,0,16,0"/>
+          <CheckBox x:Name="PttBox" Content="PTT on TX" Foreground="#C5D0DE" Margin="0,0,16,0"/>
+          <CheckBox x:Name="FollowBox" Content="Follow dial" Foreground="#C5D0DE"/>
+        </WrapPanel>
+        <WrapPanel Orientation="Horizontal">
+          <Button Content="Start rigctld" Click="OnStartRigctld"/>
+          <Button Content="Stop rigctld" Margin="8,0,0,0" Click="OnStopRigctld"/>
+          <Button Content="Connect" Margin="16,0,0,0" MinWidth="88" Click="OnConnect"/>
+          <Button Content="Disconnect" Margin="8,0,0,0" Click="OnDisconnect"/>
+          <Button Content="Set dial" Margin="16,0,0,0" Click="OnSetDial"/>
+          <Button Content="Set mode" Margin="8,0,0,0" Click="OnSetMode"/>
+        </WrapPanel>
+        <TextBlock Foreground="#8EA0B8" TextWrapping="Wrap"
+                   Text="Hamlib TCP talks to rigctld. Pick the radio model and the serial device (for example /dev/ttyUSB0), then Start rigctld and Connect. A band change on the main window sends that dial to the radio while CAT is connected."/>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

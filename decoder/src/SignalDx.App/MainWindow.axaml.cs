@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using SignalDx.Audio;
+using SignalDx.Band;
 using SignalDx.Cat;
 using SignalDx.Dsp;
 using SignalDx.Ft8;
@@ -23,11 +24,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     readonly AudioCaptureService _audio = new();
     readonly SpectrumAnalyzer _spectrum = new(2048);
     readonly JtdxDecoderService _decoder = new();
+    readonly CatService _cat = new();
+    readonly List<BandPreset> _bandPresets = [];
     readonly SlotTiming _timing = new();
     readonly DispatcherTimer _timer;
     readonly StationSettings _settings;
     IReadOnlyList<AudioInput> _inputs = [];
+    SettingsWindow? _settingsWindow;
     string _tools = "Looking for jtdxjt9, ft8code, and rigctld…";
+    string _catStatus = "";
     string _status = "Starting…";
     string _utcClock = "";
     string _slotLabel = "";
@@ -40,6 +45,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     double _rxLevel;
     int _decodeSeq;
     bool _uiReady;
+    bool _fillingBands;
 
     public ObservableCollection<DecodeRow> BandActivity { get; } = new();
     public ObservableCollection<DecodeRow> RxActivity { get; } = new();
@@ -72,6 +78,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _timer.Stop();
             _decoder.Dispose();
             _audio.Dispose();
+            _ = _cat.DisposeAsync();
         };
     }
 
@@ -253,6 +260,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _ => 0
         };
         LoadDevices();
+        FillBands();
+        _cat.StatusChanged += OnCatStatus;
         _ = Task.Run(FindTools);
         _timing.Tick(DateTime.UtcNow);
         _uiReady = true;
@@ -316,6 +325,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (string.IsNullOrWhiteSpace(_settings.JtdxJt9Path))
             _settings.JtdxJt9Path = JtdxPaths.FindJt9() ?? "";
+        if (string.IsNullOrWhiteSpace(_settings.HamlibRigctldPath))
+            _settings.HamlibRigctldPath = HamlibPaths.FindRigctld() ?? "";
 
         string jt9 = NameOf(string.IsNullOrWhiteSpace(_settings.JtdxJt9Path) ? null : _settings.JtdxJt9Path);
         string ft8 = NameOf(Ft8CodePaths.FindFt8Code());
@@ -335,16 +346,128 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     void OnModeChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (!_uiReady) return;
+        if (!_uiReady || _fillingBands) return;
         string mode = ModeBox.SelectedIndex switch
         {
             1 => "FT4",
             2 => "WSPR2",
             _ => "FT8"
         };
+        BandPreset? preset = BandPlan.Find(_settings.Band, mode);
         _settings.Mode = mode;
         _timing.SetMode(mode);
+        if (preset is not null)
+        {
+            _settings.Band = preset.Band;
+            _settings.DialMhz = preset.DialMhz;
+            Raise(nameof(DialText));
+            Raise(nameof(FreqText));
+            _ = PushDialAsync();
+        }
+
+        FillBands();
         UpdateStatus();
+    }
+
+    void OnBandChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady || _fillingBands) return;
+        int index = BandBox.SelectedIndex;
+        if (index < 0 || index >= _bandPresets.Count) return;
+
+        BandPreset preset = _bandPresets[index];
+        bool modeChanged = !preset.Mode.Equals(_settings.Mode, StringComparison.OrdinalIgnoreCase);
+        _fillingBands = true;
+        _settings.Band = preset.Band;
+        _settings.DialMhz = preset.DialMhz;
+        _settings.Mode = preset.Mode;
+        _timing.SetMode(preset.Mode);
+        if (modeChanged)
+        {
+            ModeBox.SelectedIndex = preset.Mode.ToUpperInvariant() switch
+            {
+                "FT4" => 1,
+                "WSPR" or "WSPR2" => 2,
+                _ => 0
+            };
+        }
+
+        _fillingBands = false;
+        Raise(nameof(DialText));
+        Raise(nameof(FreqText));
+        if (modeChanged)
+            FillBands();
+        UpdateStatus();
+        _ = PushDialAsync();
+    }
+
+    void FillBands()
+    {
+        string mode = string.IsNullOrWhiteSpace(_settings.Mode) ? "FT8" : _settings.Mode;
+        var items = BandPlan.ForMode(mode)
+            .OrderByDescending(p => p.Primary)
+            .ThenBy(p => p.DialMhz)
+            .Concat(BandPlan.Presets.Where(p => !p.Mode.Equals(mode, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(p => p.Mode)
+                .ThenByDescending(p => p.Primary)
+                .ThenBy(p => p.DialMhz))
+            .ToList();
+
+        _bandPresets.Clear();
+        _bandPresets.AddRange(items);
+        _fillingBands = true;
+        BandBox.Items.Clear();
+        foreach (BandPreset preset in _bandPresets)
+            BandBox.Items.Add(BandPlan.FormatPreset(preset));
+
+        int match = _bandPresets.FindIndex(p =>
+            p.Mode.Equals(mode, StringComparison.OrdinalIgnoreCase) &&
+            Math.Abs(p.DialMhz - _settings.DialMhz) < 0.00005);
+        if (match < 0)
+            match = _bandPresets.FindIndex(p =>
+                p.Primary &&
+                p.Mode.Equals(mode, StringComparison.OrdinalIgnoreCase) &&
+                p.Band.Equals(_settings.Band, StringComparison.OrdinalIgnoreCase));
+        BandBox.SelectedIndex = match;
+        _fillingBands = false;
+    }
+
+    void OnSettingsClick(object? sender, RoutedEventArgs e)
+    {
+        if (_settingsWindow is { IsVisible: true })
+        {
+            _settingsWindow.Activate();
+            return;
+        }
+
+        _settingsWindow = new SettingsWindow(_settings, _cat);
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Show(this);
+    }
+
+    void OnCatStatus(string message)
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnCatStatus(message));
+            return;
+        }
+
+        _catStatus = message;
+        UpdateStatus();
+    }
+
+    async Task PushDialAsync()
+    {
+        if (!_cat.IsConnected) return;
+        try
+        {
+            await _cat.SetDialMhzAsync(_settings.DialMhz);
+        }
+        catch (Exception ex)
+        {
+            SetTools("CAT: " + ex.Message);
+        }
     }
 
     void OnMonitorClick(object? sender, RoutedEventArgs e)
@@ -543,7 +666,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Set(ref _utcClock, DateTime.UtcNow.ToString("HH:mm:ss", CultureInfo.InvariantCulture), nameof(UtcClock));
         Raise(nameof(FreqText));
         string audio = _audio.IsRunning ? $"Monitoring {_audio.DeviceName}" : "Monitor off";
-        Set(ref _status, audio + "    " + _tools, nameof(Status));
+        string cat = string.IsNullOrWhiteSpace(_catStatus) ? "" : "    " + _catStatus;
+        Set(ref _status, audio + cat + "    " + _tools, nameof(Status));
     }
 
     void Set<T>(ref T field, T value, [CallerMemberName] string? name = null)

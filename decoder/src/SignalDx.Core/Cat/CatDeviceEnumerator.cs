@@ -17,8 +17,33 @@ public static class CatDeviceEnumerator
     {
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var port in SerialPort.GetPortNames())
-            map[Normalize(port)] = Normalize(port);
+        try
+        {
+            foreach (var port in SerialPort.GetPortNames())
+            {
+                string key = ToPortKey(port);
+                map[key] = key;
+            }
+        }
+        catch
+        {
+            // The serial list is optional. The operator can still type a device path.
+        }
+
+        if (OperatingSystem.IsLinux() && Directory.Exists("/dev"))
+        {
+            IEnumerable<string> nodes;
+            try { nodes = Directory.EnumerateFileSystemEntries("/dev"); }
+            catch { nodes = []; }
+
+            foreach (string path in nodes)
+            {
+                string name = Path.GetFileName(path);
+                if (name.StartsWith("ttyUSB", StringComparison.Ordinal) ||
+                    name.StartsWith("ttyACM", StringComparison.Ordinal))
+                    map.TryAdd(path, path);
+            }
+        }
 
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
@@ -95,6 +120,16 @@ public static class CatDeviceEnumerator
     }
 
     static string Normalize(string port) => port.Trim().ToUpperInvariant();
+
+    static string ToPortKey(string port)
+    {
+        string trimmed = port.Trim();
+        if (!OperatingSystem.IsLinux())
+            return trimmed.ToUpperInvariant();
+        if (trimmed.StartsWith('/')) return trimmed;
+        if (trimmed.StartsWith("tty", StringComparison.Ordinal)) return "/dev/" + trimmed;
+        return trimmed;
+    }
 
     static int PortSortKey(string port)
     {

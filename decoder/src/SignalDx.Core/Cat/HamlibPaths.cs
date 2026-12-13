@@ -43,8 +43,9 @@ public static class HamlibPaths
             }
         }
 
-        // Installer-bundled Hamlib (complete package). HRD remains a separate CAT option.
+        // Installer-bundled Hamlib (complete package). Linux ships the bare name, not .exe.
         candidates.Add(Path.Combine(BundledTools.HamlibDir, winName));
+        candidates.Add(Path.Combine(BundledTools.HamlibDir, unixName));
 
         string? pathEnv = Environment.GetEnvironmentVariable("PATH");
         if (!string.IsNullOrWhiteSpace(pathEnv))
