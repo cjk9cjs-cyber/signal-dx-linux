@@ -23,9 +23,9 @@
           </StackPanel>
           <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0,12,0">
             <TextBlock Text="My Call" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,6,0"/>
-            <TextBox Width="90" Text="{Binding MyCall, UpdateSourceTrigger=LostFocus}"/>
+            <TextBox Width="90" Text="{Binding MyCall, UpdateSourceTrigger=PropertyChanged}"/>
             <TextBlock Text="Grid" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
-            <TextBox Width="64" Text="{Binding MyGrid, UpdateSourceTrigger=LostFocus}"/>
+            <TextBox Width="64" Text="{Binding MyGrid, UpdateSourceTrigger=PropertyChanged}"/>
             <TextBlock Text="Mode" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
             <ComboBox x:Name="ModeBox" Width="88" SelectedIndex="0" SelectionChanged="OnModeChanged">
               <ComboBoxItem Content="FT8"/>
@@ -75,8 +75,11 @@
           <Button x:Name="MonitorButton" Content="Monitor" MinWidth="88" Click="OnMonitorClick"/>
           <Button Content="Stop" MinWidth="64" Margin="6,0,0,0" Click="OnStopClick"/>
           <TextBlock Text="Rx level" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,6,0"/>
-          <ProgressBar Width="140" Height="12" Minimum="0" Maximum="1" Value="{Binding RxLevel}" VerticalAlignment="Center"/>
-          <TextBlock Text="{Binding RxLevelText}" Foreground="#C5D0DE" VerticalAlignment="Center" MinWidth="72" Margin="8,0,0,0"/>
+          <Border Width="140" Height="12" Background="#243044" CornerRadius="2" ClipToBounds="True" VerticalAlignment="Center"
+                  ToolTip.Tip="Yellow is too low, green is the level to use, red is too hot or clipping.">
+            <Border x:Name="RxLevelFill" HorizontalAlignment="Left" Width="0" Background="{Binding RxLevelBrush}"/>
+          </Border>
+          <TextBlock Text="{Binding RxLevelText}" Foreground="{Binding RxLevelBrush}" VerticalAlignment="Center" MinWidth="108" Margin="8,0,0,0"/>
           <Button x:Name="EnableTxButton" Content="Enable TX" Margin="8,0,0,0" Click="OnEnableTxClick"/>
           <Button Content="Halt Tx" Margin="6,0,0,0" Click="OnHaltClick"/>
           <Button Content="Tune" Margin="6,0,0,0" Click="OnTuneClick"/>

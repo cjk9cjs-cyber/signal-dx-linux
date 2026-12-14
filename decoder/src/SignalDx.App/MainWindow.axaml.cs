@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using SignalDx.Audio;
@@ -46,7 +47,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     string _report = "+00";
     double _slotProgress;
     double _rxLevel;
+    double _rxLevelSmoothDb = -80;
+    RxLevelZone _rxZone = RxLevelZone.Off;
+    IBrush _rxLevelBrush = RxLevelBrushes.Off;
     int _decodeSeq;
+    long _lastRadioHz;
     bool _uiReady;
     bool _fillingBands;
     readonly AutoSequencer _seq = new();
@@ -86,17 +91,33 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         _timer.Tick += (_, _) => OnTick();
         Opened += (_, _) => OnOpened();
+        Closing += (_, _) => SaveSettings();
         Closed += (_, _) =>
         {
             _timer.Stop();
             try { _tuneCts?.Cancel(); } catch { /* window is closing */ }
             _txGen++;
             _transmitting = false;
+            _cat.FrequencyChanged -= OnRadioFrequency;
             _playback.Dispose();
             _decoder.Dispose();
             _audio.Dispose();
             _ = _cat.DisposeAsync();
         };
+    }
+
+    void SaveSettings()
+    {
+        bool armed = _settings.EnableTx;
+        _settings.EnableTx = false;
+        try
+        {
+            new SettingsStore().Save(_settings);
+        }
+        finally
+        {
+            _settings.EnableTx = armed;
+        }
     }
 
     public string MyCall
@@ -189,6 +210,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string RxLevelText => _rxLevelText;
     public double SlotProgress => _slotProgress;
     public double RxLevel => _rxLevel;
+    public IBrush RxLevelBrush => _rxLevelBrush;
 
     public string FreqText
     {
@@ -287,6 +309,60 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _uiReady = true;
         _timer.Start();
         UpdateStatus();
+        _cat.FrequencyChanged += OnRadioFrequency;
+        _ = ReadRadioBandAsync();
+    }
+
+    async Task ReadRadioBandAsync()
+    {
+        if (_settings.CatBackend == CatBackend.None)
+            return;
+
+        try
+        {
+            if (!_cat.IsConnected)
+            {
+                if (_settings.CatBackend == CatBackend.HamlibTcp && !_cat.IsRigctldManaged)
+                    _cat.StartRigctld(_settings);
+                await _cat.ApplySettingsAsync(_settings);
+            }
+
+            if (!_cat.IsConnected)
+                return;
+
+            if (_cat.LastFrequencyHz is not long)
+                await _cat.RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            OnCatStatus("Could not read the radio band: " + ex.Message);
+        }
+    }
+
+    void OnRadioFrequency(long hz)
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnRadioFrequency(hz));
+            return;
+        }
+
+        if (_transmitting || _tuning) return;
+        if (hz <= 0 || (_lastRadioHz > 0 && Math.Abs(hz - _lastRadioHz) < 50))
+            return;
+
+        double mhz = hz / 1_000_000d;
+        if (mhz is < 0.1 or > 2000) return;
+        _lastRadioHz = hz;
+
+        string band = BandPlan.BandFromMhz(mhz);
+        _settings.DialMhz = mhz;
+        if (band.EndsWith('m'))
+            _settings.Band = band;
+        Raise(nameof(DialText));
+        Raise(nameof(FreqText));
+        FillBands();
+        OnCatStatus($"Band from radio: {_settings.Band} @ {mhz:0.0000} MHz");
     }
 
     void TryLoadIcon()
@@ -1114,24 +1190,35 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (!_audio.IsRunning)
         {
-            Set(ref _rxLevel, 0, nameof(RxLevel));
-            Set(ref _rxLevelText, "off", nameof(RxLevelText));
+            _rxLevelSmoothDb = -80;
+            SetRxMeter(0, "off", RxLevelZone.Off);
             return;
         }
 
         float[] samples = _audio.CopyRecent(2048.0 / AudioCaptureService.SampleRate);
         if (samples.Length < 256) return;
 
-        float peak = 0;
+        double sumSq = 0;
+        double peak = 0;
         for (int i = 0; i < samples.Length; i++)
         {
-            float a = Math.Abs(samples[i]);
+            double s = samples[i];
+            sumSq += s * s;
+            double a = Math.Abs(s);
             if (a > peak) peak = a;
         }
 
-        double db = peak <= 1e-9 ? -120 : 20 * Math.Log10(peak);
-        Set(ref _rxLevel, Math.Clamp((db + 60) / 60, 0, 1), nameof(RxLevel));
-        Set(ref _rxLevelText, $"{db:0} dB", nameof(RxLevelText));
+        double rms = Math.Sqrt(sumSq / samples.Length);
+        double db = rms <= 1e-10 ? -80 : 20.0 * Math.Log10(rms);
+        db = Math.Clamp(db, -80, 0);
+        _rxLevelSmoothDb = db >= _rxLevelSmoothDb ? db : Math.Max(db, _rxLevelSmoothDb - 0.6);
+        db = _rxLevelSmoothDb;
+        bool clipping = peak >= 0.99;
+        var zone = clipping || db > -12 ? RxLevelZone.Hot
+            : db < -45 ? RxLevelZone.Low
+            : RxLevelZone.Good;
+        string text = clipping ? $"IN {db:0} dB CLIP" : $"IN {db:0} dB";
+        SetRxMeter(Math.Clamp((db + 70.0) / 60.0, 0, 1), text, zone);
         _spectrum.Analyze(samples);
         Waterfall.Push(_spectrum.MagnitudesDb);
     }
@@ -1486,6 +1573,24 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Set(ref _status, audio + cat + "    " + _tools, nameof(Status));
     }
 
+    void SetRxMeter(double level, string text, RxLevelZone zone)
+    {
+        Set(ref _rxLevel, level, nameof(RxLevel));
+        Set(ref _rxLevelText, text, nameof(RxLevelText));
+        if (RxLevelFill is not null)
+            RxLevelFill.Width = Math.Clamp(level, 0, 1) * 140;
+        if (_rxZone == zone) return;
+        _rxZone = zone;
+        _rxLevelBrush = zone switch
+        {
+            RxLevelZone.Low => RxLevelBrushes.Low,
+            RxLevelZone.Good => RxLevelBrushes.Good,
+            RxLevelZone.Hot => RxLevelBrushes.Hot,
+            _ => RxLevelBrushes.Off
+        };
+        Raise(nameof(RxLevelBrush));
+    }
+
     void Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
         if (EqualityComparer<T>.Default.Equals(field, value)) return;
@@ -1495,4 +1600,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     void Raise([CallerMemberName] string? name = null) =>
         _notify?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+enum RxLevelZone
+{
+    Off,
+    Low,
+    Good,
+    Hot
+}
+
+static class RxLevelBrushes
+{
+    public static readonly IBrush Off = Brush("#8FA3BF");
+    public static readonly IBrush Low = Brush("#E3B341");
+    public static readonly IBrush Good = Brush("#4FCF8A");
+    public static readonly IBrush Hot = Brush("#E04F3F");
+
+    static IBrush Brush(string hex) => new SolidColorBrush(Color.Parse(hex));
 }
