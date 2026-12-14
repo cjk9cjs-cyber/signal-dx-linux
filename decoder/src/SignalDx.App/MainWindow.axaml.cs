@@ -23,6 +23,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     const string TxLater = "Transmit is not in this Linux build yet.";
 
     readonly AudioCaptureService _audio = new();
+    readonly AudioPlaybackService _playback = new();
     readonly SpectrumAnalyzer _spectrum = new(2048);
     readonly JtdxDecoderService _decoder = new();
     readonly CatService _cat = new();
@@ -47,6 +48,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     int _decodeSeq;
     bool _uiReady;
     bool _fillingBands;
+    bool _tuning;
+    int _tuneGen;
+    CancellationTokenSource? _tuneCts;
 
     public ObservableCollection<DecodeRow> BandActivity { get; } = new();
     public ObservableCollection<DecodeRow> RxActivity { get; } = new();
@@ -77,6 +81,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Closed += (_, _) =>
         {
             _timer.Stop();
+            try { _tuneCts?.Cancel(); } catch { /* window is closing */ }
+            _playback.Dispose();
             _decoder.Dispose();
             _audio.Dispose();
             _ = _cat.DisposeAsync();
@@ -686,6 +692,112 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     void OnTxNotReady(object? sender, RoutedEventArgs e) =>
         SetTools(TxLater);
+
+    async void OnTuneClick(object? sender, RoutedEventArgs e)
+    {
+        if (_tuning)
+        {
+            await StopTuneAsync("Tune stopped.");
+            return;
+        }
+
+        int gen = ++_tuneGen;
+        _tuning = true;
+        _tuneCts?.Cancel();
+        _tuneCts?.Dispose();
+        _tuneCts = new CancellationTokenSource();
+        CancellationToken ct = _tuneCts.Token;
+
+        try
+        {
+            int hz = Math.Clamp(_settings.TxHz, 200, 3000);
+            float drive = (float)Math.Clamp(_settings.TxDrivePercent / 100.0, 0, 1);
+            float[] audio = await Task.Run(() => Ft8ToneGenerator.GenerateConstantTone(hz, seconds: 60, drive01: 1.0), ct);
+            if (gen != _tuneGen) return;
+
+            _playback.PlayMono(audio, AudioCaptureService.SampleRate, _settings.OutputDeviceName, drive);
+            await Task.Delay(80, ct);
+            if (!_playback.IsPlaying)
+                throw new InvalidOperationException("Tune audio did not start. Check the output device under Settings, Audio.");
+
+            string catNote = await KeyRadioAsync();
+            if (gen != _tuneGen)
+            {
+                _playback.Stop();
+                try { await _cat.SetPttAsync(false, true); } catch { /* Halt already ran */ }
+                return;
+            }
+
+            SetTools($"TUNE {hz} Hz on {_playback.DeviceName} — max 60s (Tune or Halt to stop).{catNote}");
+            await Task.Delay(TimeSpan.FromSeconds(60), ct);
+            if (gen != _tuneGen) return;
+            await StopTuneAsync("Tune ended (60s).");
+        }
+        catch (OperationCanceledException)
+        {
+            // Tune or Halt already stopped the carrier.
+        }
+        catch (Exception ex)
+        {
+            if (gen != _tuneGen) return;
+            SetTools("Tune failed: " + ex.Message);
+            await StopTuneAsync(null);
+        }
+    }
+
+    async void OnHaltClick(object? sender, RoutedEventArgs e)
+    {
+        if (_tuning)
+            await StopTuneAsync("Tune halted.");
+        else
+            SetTools("Transmit is idle.");
+    }
+
+    async Task<string> KeyRadioAsync()
+    {
+        if (_settings.CatBackend == CatBackend.None)
+            return " CAT is off, so the radio was not keyed.";
+
+        if (!_cat.IsConnected)
+        {
+            if (!_cat.IsRigctldManaged && _settings.CatBackend == CatBackend.HamlibTcp)
+                _cat.StartRigctld(_settings);
+            await _cat.ApplySettingsAsync(_settings);
+        }
+
+        if (!_cat.IsConnected)
+            return " CAT is not connected, so the radio was not keyed.";
+
+        string mode = string.IsNullOrWhiteSpace(_settings.HamlibMode) ? "DATA-U" : _settings.HamlibMode;
+        string modeNote = "";
+        try
+        {
+            await _cat.SetModeAsync(mode);
+        }
+        catch (Exception ex)
+        {
+            modeNote = " Mode " + mode + " failed: " + ex.Message + ".";
+        }
+
+        if (!_settings.CatPttEnabled)
+            return modeNote + " PTT on TX is off, so the radio was not keyed.";
+
+        await _cat.SetPttAsync(true, true);
+        return modeNote;
+    }
+
+    async Task StopTuneAsync(string? status)
+    {
+        _tuneGen++;
+        try { _tuneCts?.Cancel(); } catch { /* already cancelled */ }
+        try { _tuneCts?.Dispose(); } catch { /* ignore */ }
+        _tuneCts = null;
+        _playback.Stop();
+        try { await _cat.SetPttAsync(false, true); } catch { /* drop the carrier anyway */ }
+        _tuning = false;
+        if (status is not null)
+            SetTools(status);
+    }
 
     void OnMacroClick(object? sender, RoutedEventArgs e)
     {
