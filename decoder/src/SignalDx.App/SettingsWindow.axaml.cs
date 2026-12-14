@@ -61,6 +61,8 @@ public partial class SettingsWindow : Window
         BaudBox.Text = _settings.CatBaud.ToString();
         SerialBox.Text = string.IsNullOrWhiteSpace(_settings.CatComPort) ? _settings.HamlibDevice : _settings.CatComPort;
         RigctldBox.Text = _settings.HamlibRigctldPath;
+        FillLineBox(DtrBox, _settings.CatDtr);
+        FillLineBox(RtsBox, _settings.CatRts);
         AutoStartBox.IsChecked = _settings.HamlibAutoStart;
         PttBox.IsChecked = _settings.CatPttEnabled;
         FollowBox.IsChecked = _settings.CatFollowDial;
@@ -69,6 +71,15 @@ public partial class SettingsWindow : Window
         FillPorts();
         FillModels();
         StatusText.Text = _cat.IsConnected ? $"CAT connected: {_cat.BackendName}" : "CAT not connected";
+    }
+
+    static void FillLineBox(ComboBox box, string? current)
+    {
+        box.Items.Clear();
+        box.Items.Add("Low");
+        box.Items.Add("High");
+        string pick = string.Equals(current, "High", StringComparison.OrdinalIgnoreCase) ? "High" : "Low";
+        box.SelectedItem = pick;
     }
 
     void FillPorts()
@@ -131,6 +142,8 @@ public partial class SettingsWindow : Window
         if (int.TryParse(BaudBox.Text, out int baud) && baud > 0)
             _settings.CatBaud = baud;
         _settings.HamlibRigctldPath = (RigctldBox.Text ?? "").Trim();
+        _settings.CatDtr = DtrBox.SelectedItem as string ?? "Low";
+        _settings.CatRts = RtsBox.SelectedItem as string ?? "Low";
         _settings.HamlibMode = ModeBox.SelectedItem as string ?? "DATA-U";
         _settings.HamlibAutoStart = AutoStartBox.IsChecked == true;
         _settings.CatPttEnabled = PttBox.IsChecked == true;

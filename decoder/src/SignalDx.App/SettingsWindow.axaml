@@ -21,7 +21,7 @@
     <ScrollViewer>
       <StackPanel Margin="16" Spacing="12">
         <TextBlock Text="HAMLIB / CAT" FontWeight="Bold" Foreground="#F2C14E" FontSize="16"/>
-        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
           <TextBlock Text="Backend" Foreground="#8EA0B8" VerticalAlignment="Center"/>
           <ComboBox x:Name="BackendBox" Grid.Column="1"/>
           <TextBlock Grid.Row="1" Text="Model filter" Foreground="#8EA0B8" VerticalAlignment="Center"/>
@@ -40,19 +40,27 @@
             <TextBlock Grid.Column="1" Text="rigctld port" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,8,0"/>
             <TextBox x:Name="PortBox" Grid.Column="2"/>
           </Grid>
-          <TextBlock Grid.Row="5" Text="Serial" Foreground="#8EA0B8" VerticalAlignment="Center"/>
-          <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="*,120,80">
+          <TextBlock Grid.Row="5" Text="Force lines" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+          <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="DTR" Foreground="#C5D0DE" VerticalAlignment="Center"/>
+            <ComboBox x:Name="DtrBox" Width="90"/>
+            <TextBlock Text="RTS" Foreground="#C5D0DE" VerticalAlignment="Center" Margin="12,0,0,0"/>
+            <ComboBox x:Name="RtsBox" Width="90"/>
+            <TextBlock Text="Low is the G106 setting" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="8,0,0,0"/>
+          </StackPanel>
+          <TextBlock Grid.Row="6" Text="Serial" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+          <Grid Grid.Row="6" Grid.Column="1" ColumnDefinitions="*,120,80">
             <TextBox x:Name="SerialBox"/>
             <TextBlock Grid.Column="1" Text="Baud" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,8,0"/>
             <TextBox x:Name="BaudBox" Grid.Column="2"/>
           </Grid>
-          <TextBlock Grid.Row="6" Text="rigctld path" Foreground="#8EA0B8" VerticalAlignment="Center"/>
-          <Grid Grid.Row="6" Grid.Column="1" ColumnDefinitions="*,Auto">
+          <TextBlock Grid.Row="7" Text="rigctld path" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+          <Grid Grid.Row="7" Grid.Column="1" ColumnDefinitions="*,Auto">
             <TextBox x:Name="RigctldBox"/>
             <Button Grid.Column="1" Content="Find" Margin="8,0,0,0" Click="OnFindRigctld"/>
           </Grid>
-          <TextBlock Grid.Row="7" Text="Mode" Foreground="#8EA0B8" VerticalAlignment="Center"/>
-          <ComboBox x:Name="ModeBox" Grid.Row="7" Grid.Column="1" HorizontalAlignment="Left" Width="140"/>
+          <TextBlock Grid.Row="8" Text="Mode" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+          <ComboBox x:Name="ModeBox" Grid.Row="8" Grid.Column="1" HorizontalAlignment="Left" Width="140"/>
         </Grid>
         <WrapPanel Orientation="Horizontal">
           <CheckBox x:Name="AutoStartBox" Content="Auto-start rigctld" Foreground="#C5D0DE" Margin="0,0,16,0"/>

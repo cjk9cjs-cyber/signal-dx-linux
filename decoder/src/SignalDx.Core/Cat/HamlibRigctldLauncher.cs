@@ -13,7 +13,7 @@ public sealed class HamlibRigctldLauncher
 
     public static string? FindRigctld(string? hintPath = null) => HamlibPaths.FindRigctld(hintPath);
 
-    public (bool Ok, string Message) Start(int modelId, string device, int baud, int tcpPort, string? exePath = null)
+    public (bool Ok, string Message) Start(int modelId, string device, int baud, int tcpPort, string? exePath = null, string? dtr = null, string? rts = null)
     {
         Stop();
         // Prefer explicit path; otherwise search PATH + hamlib-* install folders.
@@ -28,7 +28,7 @@ public sealed class HamlibRigctldLauncher
         // Ensure device is the bare COM name when a friendly label was chosen.
         string rigDevice = ExtractPort(device);
         ExecutablePath = exe;
-        string args = $"-m {modelId} -r \"{rigDevice}\" -s {baud} -t {tcpPort}";
+        string args = $"-m {modelId} -r \"{rigDevice}\" -s {baud} -t {tcpPort}{LineConf("dtr_state", dtr)}{LineConf("rts_state", rts)}";
         try
         {
             var psi = new ProcessStartInfo
@@ -87,6 +87,18 @@ public sealed class HamlibRigctldLauncher
         catch { /* ignore */ }
         try { _process.Dispose(); } catch { /* ignore */ }
         _process = null;
+    }
+
+    /// <summary>Hamlib -C dtr_state / rts_state. Low is OFF, High is ON.</summary>
+    public static string LineConf(string name, string? level)
+    {
+        string state = (level ?? "").Trim().ToUpperInvariant() switch
+        {
+            "LOW" or "OFF" => "OFF",
+            "HIGH" or "ON" => "ON",
+            _ => ""
+        };
+        return state.Length == 0 ? "" : $" -C {name}={state}";
     }
 
     public static string ExtractPort(string deviceOrDisplay)

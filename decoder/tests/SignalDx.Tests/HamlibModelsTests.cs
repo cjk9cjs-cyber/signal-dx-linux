@@ -47,4 +47,11 @@ public class HamlibModelsTests
         Assert.Equal("COM7", HamlibRigctldLauncher.ExtractPort("COM7 — Silicon Labs Dual CP2105"));
         Assert.Equal("COM5", HamlibRigctldLauncher.ExtractPort("COM5"));
     }
+
+    [Fact]
+    public void LineConf_LowIsOff()
+    {
+        Assert.Equal(" -C dtr_state=OFF", HamlibRigctldLauncher.LineConf("dtr_state", "Low"));
+        Assert.Equal(" -C rts_state=ON", HamlibRigctldLauncher.LineConf("rts_state", "High"));
+    }
 }

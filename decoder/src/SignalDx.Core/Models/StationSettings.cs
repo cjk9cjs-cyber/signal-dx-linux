@@ -80,6 +80,10 @@ public sealed class StationSettings
     public int CatPort { get; set; } = 4532;
     public string CatComPort { get; set; } = "COM3";
     public int CatBaud { get; set; } = 9600;
+    /// <summary>Force the serial DTR line. High or Low. Low is what the Xiegu G106 needs.</summary>
+    public string CatDtr { get; set; } = "Low";
+    /// <summary>Force the serial RTS line. High or Low. Low is what the Xiegu G106 needs.</summary>
+    public string CatRts { get; set; } = "Low";
     public bool CatPollEnabled { get; set; } = true;
     public bool CatPttEnabled { get; set; } = true;
     /// <summary>When true, Apply band / Set dial push DialMhz to the radio. Off by default so the VFO is source of truth.</summary>

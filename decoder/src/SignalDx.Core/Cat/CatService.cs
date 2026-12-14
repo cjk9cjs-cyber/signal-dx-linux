@@ -73,7 +73,9 @@ public sealed class CatService : IAsyncDisposable
             string.IsNullOrWhiteSpace(settings.HamlibDevice) ? settings.CatComPort : settings.HamlibDevice,
             settings.CatBaud,
             settings.CatPort,
-            string.IsNullOrWhiteSpace(settings.HamlibRigctldPath) ? null : settings.HamlibRigctldPath);
+            string.IsNullOrWhiteSpace(settings.HamlibRigctldPath) ? null : settings.HamlibRigctldPath,
+            settings.CatDtr,
+            settings.CatRts);
         StatusChanged?.Invoke(result.Message);
         return result;
     }
