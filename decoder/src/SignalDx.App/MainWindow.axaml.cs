@@ -11,6 +11,7 @@ using SignalDx.Band;
 using SignalDx.Cat;
 using SignalDx.Dsp;
 using SignalDx.Ft8;
+using SignalDx.Logging;
 using SignalDx.Models;
 using SignalDx.Services;
 
@@ -310,16 +311,44 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         foreach (var input in _inputs)
             DeviceBox.Items.Add(input.Name);
 
-        int selected = 0;
-        for (int i = 0; i < _inputs.Count; i++)
-        {
-            if (!_inputs[i].IsDefault) continue;
-            selected = i;
-            break;
-        }
-
+        int selected = IndexOfSavedInput();
         DeviceBox.SelectedIndex = selected;
         MonitorButton.IsEnabled = true;
+    }
+
+    int IndexOfSavedInput()
+    {
+        string saved = _settings.InputDeviceName ?? "";
+        for (int i = 0; i < _inputs.Count; i++)
+        {
+            if (saved.Length > 0 && string.Equals(_inputs[i].Name, saved, StringComparison.OrdinalIgnoreCase))
+                return i;
+        }
+
+        if (_settings.InputDeviceIndex >= 0)
+        {
+            for (int i = 0; i < _inputs.Count; i++)
+            {
+                if (_inputs[i].Index == _settings.InputDeviceIndex)
+                    return i;
+            }
+        }
+
+        for (int i = 0; i < _inputs.Count; i++)
+        {
+            if (_inputs[i].IsDefault) return i;
+        }
+
+        return 0;
+    }
+
+    void OnInputPicked(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady) return;
+        int index = DeviceBox.SelectedIndex;
+        if (index < 0 || index >= _inputs.Count) return;
+        _settings.InputDeviceName = _inputs[index].Name;
+        _settings.InputDeviceIndex = _inputs[index].Index;
     }
 
     void FindTools()
@@ -567,7 +596,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         _settingsWindow = new SettingsWindow(_settings, _cat);
-        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Closed += (_, _) =>
+        {
+            _settingsWindow = null;
+            LoadDevices();
+            Raise(nameof(LockTxToRx));
+        };
         _settingsWindow.Show(this);
     }
 
@@ -773,6 +807,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         for (int i = hits.Count - 1; i >= 0; i--)
         {
+            if (CallBlockList.IsBlocked(_settings.BlockedCalls, hits[i].DxCall))
+                continue;
             DecodeRow row = DecodeRow.From(hits[i]);
             BandActivity.Insert(0, row);
             if (Math.Abs(hits[i].Hz - _settings.RxHz) <= 50)

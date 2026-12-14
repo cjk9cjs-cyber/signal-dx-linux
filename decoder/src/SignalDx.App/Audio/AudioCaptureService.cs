@@ -49,6 +49,20 @@ public sealed class AudioCaptureService : IDisposable
         return list;
     }
 
+    public static IReadOnlyList<AudioInput> ListPlayback()
+    {
+        using var engine = new MiniAudioEngine();
+        var list = new List<AudioInput>(engine.PlaybackDevices.Length);
+        for (int i = 0; i < engine.PlaybackDevices.Length; i++)
+        {
+            var info = engine.PlaybackDevices[i];
+            string name = string.IsNullOrWhiteSpace(info.Name) ? $"Output {i + 1}" : info.Name;
+            list.Add(new AudioInput(i, name, info.IsDefault));
+        }
+
+        return list;
+    }
+
     public void Start(int deviceIndex)
     {
         Stop();

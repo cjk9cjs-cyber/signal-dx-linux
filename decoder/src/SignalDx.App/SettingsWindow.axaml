@@ -2,10 +2,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="SignalDx.SettingsWindow"
         Title="Signal DX Digi Decoder — Settings"
-        Width="760"
-        Height="640"
-        MinWidth="640"
-        MinHeight="480"
+        Width="980"
+        Height="700"
+        MinWidth="760"
+        MinHeight="520"
         Background="#0B1220"
         WindowStartupLocation="CenterOwner">
   <DockPanel>
@@ -18,66 +18,390 @@
         </StackPanel>
       </Grid>
     </Border>
-    <ScrollViewer>
-      <StackPanel Margin="16" Spacing="12">
-        <TextBlock Text="HAMLIB / CAT" FontWeight="Bold" Foreground="#F2C14E" FontSize="16"/>
-        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
-          <TextBlock Text="Backend" Foreground="#8EA0B8" VerticalAlignment="Center"/>
-          <ComboBox x:Name="BackendBox" Grid.Column="1"/>
-          <TextBlock Grid.Row="1" Text="Model filter" Foreground="#8EA0B8" VerticalAlignment="Center"/>
-          <TextBox x:Name="ModelFilter" Grid.Row="1" Grid.Column="1" Watermark="7300, Icom, FT-991" TextChanged="OnModelFilterChanged"/>
-          <TextBlock Grid.Row="2" Text="Hamlib model" Foreground="#8EA0B8" VerticalAlignment="Center"/>
-          <ComboBox x:Name="ModelBox" Grid.Row="2" Grid.Column="1" MaxDropDownHeight="280"/>
-          <TextBlock Grid.Row="3" Text="Device" Foreground="#8EA0B8" VerticalAlignment="Center"/>
-          <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="180,*,Auto">
-            <ComboBox x:Name="DeviceBox" SelectionChanged="OnDevicePicked"/>
-            <TextBox x:Name="DevicePath" Grid.Column="1" Margin="8,0,0,0"/>
-            <Button Grid.Column="2" Content="Ports" Margin="8,0,0,0" Click="OnRefreshPorts"/>
-          </Grid>
-          <TextBlock Grid.Row="4" Text="TCP host" Foreground="#8EA0B8" VerticalAlignment="Center"/>
-          <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="*,120,80">
-            <TextBox x:Name="HostBox"/>
-            <TextBlock Grid.Column="1" Text="rigctld port" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,8,0"/>
-            <TextBox x:Name="PortBox" Grid.Column="2"/>
-          </Grid>
-          <TextBlock Grid.Row="5" Text="Force lines" Foreground="#8EA0B8" VerticalAlignment="Center"/>
-          <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Spacing="8">
-            <TextBlock Text="DTR" Foreground="#C5D0DE" VerticalAlignment="Center"/>
-            <ComboBox x:Name="DtrBox" Width="90"/>
-            <TextBlock Text="RTS" Foreground="#C5D0DE" VerticalAlignment="Center" Margin="12,0,0,0"/>
-            <ComboBox x:Name="RtsBox" Width="90"/>
-            <TextBlock Text="Low is the G106 setting" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="8,0,0,0"/>
+
+    <TabControl Margin="8,8,8,0">
+      <TabControl.Styles>
+        <Style Selector="TabItem">
+          <Setter Property="FontSize" Value="13"/>
+          <Setter Property="Padding" Value="14,8"/>
+          <Setter Property="Foreground" Value="#C5D0DE"/>
+        </Style>
+        <Style Selector="TabItem:selected">
+          <Setter Property="Foreground" Value="#F2C14E"/>
+          <Setter Property="FontWeight" Value="Bold"/>
+        </Style>
+      </TabControl.Styles>
+
+      <TabItem Header="Audio">
+        <ScrollViewer>
+          <Border Margin="12" Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Sound devices" FontWeight="SemiBold" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Content="Refresh" Click="OnRefreshAudio"/>
+              </Grid>
+              <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+                <TextBlock Text="Input" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                <ComboBox x:Name="InputBox" Grid.Column="1"/>
+                <TextBlock Grid.Row="1" Text="Output" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                <ComboBox x:Name="OutputBox" Grid.Row="1" Grid.Column="1"/>
+              </Grid>
+              <TextBlock Foreground="#8EA0B8" TextWrapping="Wrap"
+                         Text="Input is the radio audio into the PC. Output is the audio sent back to the radio. After you pick the input, click Monitor on the main window and watch the RX level bar."/>
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Hamlib / CAT">
+        <ScrollViewer>
+          <StackPanel Margin="12" Spacing="12">
+            <TextBlock Text="HAMLIB / CAT" FontWeight="Bold" Foreground="#F2C14E" FontSize="16"/>
+            <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+              <TextBlock Text="Backend" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+              <ComboBox x:Name="BackendBox" Grid.Column="1"/>
+              <TextBlock Grid.Row="1" Text="Model filter" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+              <TextBox x:Name="ModelFilter" Grid.Row="1" Grid.Column="1" Watermark="7300, Icom, FT-991" TextChanged="OnModelFilterChanged"/>
+              <TextBlock Grid.Row="2" Text="Hamlib model" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+              <ComboBox x:Name="ModelBox" Grid.Row="2" Grid.Column="1" MaxDropDownHeight="280"/>
+              <TextBlock Grid.Row="3" Text="Device" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+              <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="180,*,Auto">
+                <ComboBox x:Name="DeviceBox" SelectionChanged="OnDevicePicked"/>
+                <TextBox x:Name="DevicePath" Grid.Column="1" Margin="8,0,0,0"/>
+                <Button Grid.Column="2" Content="Ports" Margin="8,0,0,0" Click="OnRefreshPorts"/>
+              </Grid>
+              <TextBlock Grid.Row="4" Text="TCP host" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+              <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="*,120,80">
+                <TextBox x:Name="HostBox"/>
+                <TextBlock Grid.Column="1" Text="rigctld port" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,8,0"/>
+                <TextBox x:Name="PortBox" Grid.Column="2"/>
+              </Grid>
+              <TextBlock Grid.Row="5" Text="Force lines" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+              <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="DTR" Foreground="#C5D0DE" VerticalAlignment="Center"/>
+                <ComboBox x:Name="DtrBox" Width="90"/>
+                <TextBlock Text="RTS" Foreground="#C5D0DE" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                <ComboBox x:Name="RtsBox" Width="90"/>
+                <TextBlock Text="Low is the G106 setting" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="8,0,0,0"/>
+              </StackPanel>
+              <TextBlock Grid.Row="6" Text="Serial" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+              <Grid Grid.Row="6" Grid.Column="1" ColumnDefinitions="*,120,80">
+                <TextBox x:Name="SerialBox"/>
+                <TextBlock Grid.Column="1" Text="Baud" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,8,0"/>
+                <TextBox x:Name="BaudBox" Grid.Column="2"/>
+              </Grid>
+              <TextBlock Grid.Row="7" Text="rigctld path" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+              <Grid Grid.Row="7" Grid.Column="1" ColumnDefinitions="*,Auto">
+                <TextBox x:Name="RigctldBox"/>
+                <Button Grid.Column="1" Content="Find" Margin="8,0,0,0" Click="OnFindRigctld"/>
+              </Grid>
+              <TextBlock Grid.Row="8" Text="Mode" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+              <ComboBox x:Name="ModeBox" Grid.Row="8" Grid.Column="1" HorizontalAlignment="Left" Width="140"/>
+              <TextBlock Grid.Row="9" Text="HRD port" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+              <TextBox x:Name="HrdPortBox" Grid.Row="9" Grid.Column="1" HorizontalAlignment="Left" Width="80"/>
+            </Grid>
+            <WrapPanel Orientation="Horizontal">
+              <CheckBox x:Name="AutoStartBox" Content="Auto-start rigctld" Foreground="#C5D0DE" Margin="0,0,16,0"/>
+              <CheckBox x:Name="PttBox" Content="PTT on TX" Foreground="#C5D0DE" Margin="0,0,16,0"/>
+              <CheckBox x:Name="FollowBox" Content="Follow dial" Foreground="#C5D0DE"/>
+            </WrapPanel>
+            <WrapPanel Orientation="Horizontal">
+              <Button Content="Start rigctld" Click="OnStartRigctld"/>
+              <Button Content="Stop rigctld" Margin="8,0,0,0" Click="OnStopRigctld"/>
+              <Button Content="Connect" Margin="16,0,0,0" MinWidth="88" Click="OnConnect"/>
+              <Button Content="Disconnect" Margin="8,0,0,0" Click="OnDisconnect"/>
+              <Button Content="Set dial" Margin="16,0,0,0" Click="OnSetDial"/>
+              <Button Content="Set mode" Margin="8,0,0,0" Click="OnSetMode"/>
+            </WrapPanel>
+            <TextBlock Foreground="#8EA0B8" TextWrapping="Wrap"
+                       Text="Hamlib TCP talks to rigctld. Pick the radio model and the serial device (for example /dev/ttyUSB0), then Start rigctld and Connect. A band change on the main window sends that dial to the radio."/>
           </StackPanel>
-          <TextBlock Grid.Row="6" Text="Serial" Foreground="#8EA0B8" VerticalAlignment="Center"/>
-          <Grid Grid.Row="6" Grid.Column="1" ColumnDefinitions="*,120,80">
-            <TextBox x:Name="SerialBox"/>
-            <TextBlock Grid.Column="1" Text="Baud" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,8,0"/>
-            <TextBox x:Name="BaudBox" Grid.Column="2"/>
-          </Grid>
-          <TextBlock Grid.Row="7" Text="rigctld path" Foreground="#8EA0B8" VerticalAlignment="Center"/>
-          <Grid Grid.Row="7" Grid.Column="1" ColumnDefinitions="*,Auto">
-            <TextBox x:Name="RigctldBox"/>
-            <Button Grid.Column="1" Content="Find" Margin="8,0,0,0" Click="OnFindRigctld"/>
-          </Grid>
-          <TextBlock Grid.Row="8" Text="Mode" Foreground="#8EA0B8" VerticalAlignment="Center"/>
-          <ComboBox x:Name="ModeBox" Grid.Row="8" Grid.Column="1" HorizontalAlignment="Left" Width="140"/>
-        </Grid>
-        <WrapPanel Orientation="Horizontal">
-          <CheckBox x:Name="AutoStartBox" Content="Auto-start rigctld" Foreground="#C5D0DE" Margin="0,0,16,0"/>
-          <CheckBox x:Name="PttBox" Content="PTT on TX" Foreground="#C5D0DE" Margin="0,0,16,0"/>
-          <CheckBox x:Name="FollowBox" Content="Follow dial" Foreground="#C5D0DE"/>
-        </WrapPanel>
-        <WrapPanel Orientation="Horizontal">
-          <Button Content="Start rigctld" Click="OnStartRigctld"/>
-          <Button Content="Stop rigctld" Margin="8,0,0,0" Click="OnStopRigctld"/>
-          <Button Content="Connect" Margin="16,0,0,0" MinWidth="88" Click="OnConnect"/>
-          <Button Content="Disconnect" Margin="8,0,0,0" Click="OnDisconnect"/>
-          <Button Content="Set dial" Margin="16,0,0,0" Click="OnSetDial"/>
-          <Button Content="Set mode" Margin="8,0,0,0" Click="OnSetMode"/>
-        </WrapPanel>
-        <TextBlock Foreground="#8EA0B8" TextWrapping="Wrap"
-                   Text="Hamlib TCP talks to rigctld. Pick the radio model and the serial device (for example /dev/ttyUSB0), then Start rigctld and Connect. A band change on the main window sends that dial to the radio while CAT is connected."/>
-      </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Logbooks">
+        <ScrollViewer>
+          <StackPanel Margin="12" Spacing="12">
+            <Border Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <TextBlock Text="WSJT-X UDP (Log4OM, Logger32, HRD, …)" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+                <WrapPanel Orientation="Horizontal">
+                  <CheckBox x:Name="UdpEnabled" Content="Enable UDP logging" Foreground="#C5D0DE"/>
+                  <TextBlock Text="Host" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="16,0,8,0"/>
+                  <TextBox x:Name="UdpHost" Width="140"/>
+                  <TextBlock Text="Port" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,8,0"/>
+                  <TextBox x:Name="UdpPort" Width="70"/>
+                </WrapPanel>
+                <CheckBox x:Name="UdpStatus" Content="Send Status and Decode packets (for companion apps)" Foreground="#C5D0DE"/>
+                <WrapPanel Orientation="Horizontal">
+                  <CheckBox x:Name="UdpReply" Content="Accept Reply packets (double-click from a companion app)" Foreground="#C5D0DE"/>
+                  <TextBlock Text="Reply port" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="16,0,8,0"/>
+                  <TextBox x:Name="UdpReplyPort" Width="70"/>
+                </WrapPanel>
+                <WrapPanel Orientation="Horizontal">
+                  <CheckBox x:Name="UdpCompanion" Content="Also send Heartbeat, Status and Decode to a companion on 127.0.0.1" Foreground="#C5D0DE"/>
+                  <TextBlock Text="Companion port" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="16,0,8,0"/>
+                  <TextBox x:Name="UdpCompanionPort" Width="70"/>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <TextBlock Text="PSK Reporter" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+                <CheckBox x:Name="PskEnabled" Content="Enable PSK Reporter spotting" Foreground="#C5D0DE"/>
+                <Grid ColumnDefinitions="80,*">
+                  <TextBlock Text="Antenna" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                  <TextBox x:Name="PskAntenna" Grid.Column="1"/>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <TextBlock Text="WSPRnet" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+                <CheckBox x:Name="WsprUpload" Content="Upload WSPR spots to wsprnet.org" Foreground="#C5D0DE"/>
+              </StackPanel>
+            </Border>
+
+            <Border Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Output folder" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+                <Grid ColumnDefinitions="80,*,Auto,Auto">
+                  <TextBlock Text="Folder" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                  <TextBox x:Name="ExportFolder" Grid.Column="1"/>
+                  <Button Grid.Column="2" Content="Browse…" Margin="8,0,0,0" Click="OnBrowseExport"/>
+                  <Button Grid.Column="3" Content="Open" Margin="8,0,0,0" Click="OnOpenExport"/>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <TextBlock Text="ADIF file" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+                <CheckBox x:Name="AdifEnabled" Content="Append each logged QSO to an ADIF file" Foreground="#C5D0DE"/>
+                <Grid ColumnDefinitions="80,*,Auto">
+                  <TextBlock Text="Path" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                  <TextBox x:Name="AdifPath" Grid.Column="1"/>
+                  <Button Grid.Column="2" Content="Browse…" Margin="8,0,0,0" Click="OnBrowseAdif"/>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Club Log" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+                <CheckBox x:Name="ClubLogEnabled" Content="Upload on Log QSO" Foreground="#C5D0DE"/>
+                <Grid ColumnDefinitions="80,*">
+                  <TextBlock Text="API token" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                  <TextBox x:Name="ClubLogToken" Grid.Column="1" PasswordChar="•"/>
+                </Grid>
+                <TextBlock Foreground="#8EA0B8" TextWrapping="Wrap"
+                           Text="Club Log no longer accepts email and password uploads. Sign in at clublog.org, open Settings, API, Create token, and paste the cl_ secret here."/>
+              </StackPanel>
+            </Border>
+
+            <Border Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <TextBlock Text="QRZ Logbook" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+                <CheckBox x:Name="QrzEnabled" Content="Upload on Log QSO" Foreground="#C5D0DE"/>
+                <Grid ColumnDefinitions="80,*">
+                  <TextBlock Text="API key" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                  <TextBox x:Name="QrzKey" Grid.Column="1" PasswordChar="•"/>
+                </Grid>
+                <TextBlock Text="QRZ call lookup" FontWeight="SemiBold" Foreground="#8EA0B8" Margin="0,8,0,0"/>
+                <CheckBox x:Name="QrzLookup" Content="Look up when selecting Band/RX activity" Foreground="#C5D0DE"/>
+                <CheckBox x:Name="QrzFillGrid" Content="Fill empty DX grid from QRZ" Foreground="#C5D0DE"/>
+                <Grid ColumnDefinitions="80,*,80,*" ColumnSpacing="8">
+                  <TextBlock Text="Username" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                  <TextBox x:Name="QrzUser" Grid.Column="1"/>
+                  <TextBlock Grid.Column="2" Text="Password" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                  <TextBox x:Name="QrzPassword" Grid.Column="3" PasswordChar="•"/>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <TextBlock Text="LoTW (ARRL Logbook of the World)" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+                <CheckBox x:Name="LotwEnabled" Content="Sign and upload on Log QSO" Foreground="#C5D0DE"/>
+                <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+                  <TextBlock Text="TQSL path" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                  <TextBox x:Name="LotwPath" Grid.Column="1"/>
+                  <TextBlock Grid.Row="1" Text="Station Location" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                  <TextBox x:Name="LotwLocation" Grid.Row="1" Grid.Column="1"/>
+                </Grid>
+                <TextBlock Foreground="#8EA0B8" TextWrapping="Wrap"
+                           Text="Needs TrustedQSL (tqsl) with your callsign certificate installed. Station Location must match a location name in TQSL. Leave the path blank to use tqsl from PATH."/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Decoder">
+        <ScrollViewer>
+          <Border Margin="12" Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+            <StackPanel Spacing="10">
+              <TextBlock Text="FT8 / FT4 decode engine" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+              <TextBlock x:Name="DecoderStatus" Foreground="#F2C14E" TextWrapping="Wrap"/>
+              <Grid ColumnDefinitions="110,*,Auto">
+                <TextBlock Text="jtdxjt9" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                <TextBox x:Name="JtdxBox" Grid.Column="1"/>
+                <Button Grid.Column="2" Content="Find" Margin="8,0,0,0" Click="OnFindJtdx"/>
+              </Grid>
+              <Grid ColumnDefinitions="110,80">
+                <TextBlock Text="Depth" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                <TextBox x:Name="DepthBox" Grid.Column="1"/>
+              </Grid>
+              <CheckBox x:Name="IgnoreOwn" Content="Skip my own signal (do not decode slots I transmitted, and drop decodes from my call)" Foreground="#C5D0DE"/>
+              <TextBlock Foreground="#8EA0B8" TextWrapping="Wrap"
+                         Text="Depth is jtdxjt9 -d (1–3). Find uses the bundled Tools/JTDX/jtdxjt9 first. Leave the path blank to keep using that copy."/>
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Display">
+        <ScrollViewer>
+          <Border Margin="12" Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+            <StackPanel Spacing="10">
+              <TextBlock Text="Waterfall colors" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="Palette" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                <ComboBox x:Name="PaletteBox" Width="160"/>
+              </StackPanel>
+              <TextBlock Foreground="#8EA0B8" TextWrapping="Wrap"
+                         Text="Classic, Amber, Ice, Green, Magenta, Gray, Heat. The choice is saved with your settings."/>
+              <CheckBox x:Name="LockTxBox" Content="Lock Tx = Rx when picking on the waterfall" Foreground="#C5D0DE"/>
+              <CheckBox x:Name="CallSignsBox" Content="Show call signs on the waterfall" Foreground="#C5D0DE"/>
+              <CheckBox x:Name="CallAlertBox" Content="Play a sound when a station calls my callsign" Foreground="#C5D0DE"/>
+              <Grid ColumnDefinitions="100,*,Auto,Auto">
+                <TextBlock Text="Alert sound" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                <TextBox x:Name="CallAlertPath" Grid.Column="1"/>
+                <Button Grid.Column="2" Content="Browse…" Margin="8,0,0,0" Click="OnBrowseCallAlert"/>
+                <Button Grid.Column="3" Content="Reset" Margin="8,0,0,0" Click="OnResetCallAlert"/>
+              </Grid>
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Wanted">
+        <ScrollViewer>
+          <StackPanel Margin="12" Spacing="12">
+            <Border Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Wanted alerts" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+                <CheckBox x:Name="WantedAlertBox" Content="Audio alert when a Wanted station is decoded" Foreground="#C5D0DE"/>
+                <CheckBox x:Name="WantedCqBox" Content="CQ only (alert when they call out, not every decode)" Foreground="#C5D0DE"/>
+                <Grid ColumnDefinitions="110,*,Auto,Auto">
+                  <TextBlock Text="Wanted sound" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                  <TextBox x:Name="WantedSound" Grid.Column="1"/>
+                  <Button Grid.Column="2" Content="Browse…" Margin="8,0,0,0" Click="OnBrowseWantedSound"/>
+                  <Button Grid.Column="3" Content="Reset" Margin="8,0,0,0" Click="OnResetWantedSound"/>
+                </Grid>
+                <TextBlock Foreground="#8EA0B8" TextWrapping="Wrap"
+                           Text="Matches the transmitting station’s call, US/CA state, or country."/>
+              </StackPanel>
+            </Border>
+            <Border Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Wanted list" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+                <Grid ColumnDefinitions="120,*,Auto">
+                  <ComboBox x:Name="WantedKindBox"/>
+                  <TextBox x:Name="WantedValue" Grid.Column="1" Margin="8,0,0,0" Watermark="K1ABC, IL, AU"/>
+                  <Button Grid.Column="2" Content="Add" Margin="8,0,0,0" MinWidth="72" Click="OnAddWanted"/>
+                </Grid>
+                <ListBox x:Name="WantedList" MinHeight="220"/>
+                <Button Content="Remove" HorizontalAlignment="Left" Click="OnRemoveWanted"/>
+                <TextBlock x:Name="WantedPath" Foreground="#8EA0B8" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Blocked">
+        <ScrollViewer>
+          <Border Margin="12" Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Blocked callsigns" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+              <TextBlock Foreground="#8EA0B8" TextWrapping="Wrap"
+                         Text="Decodes from blocked stations are hidden from Band Activity and RX Frequency. An exact call (K1ABC) also blocks K1ABC/P. A wildcard K1* blocks every call starting with K1."/>
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBox x:Name="BlockedValue" Watermark="K1ABC or K1*"/>
+                <Button Grid.Column="1" Content="Block" Margin="8,0,0,0" MinWidth="72" Click="OnAddBlocked"/>
+              </Grid>
+              <ListBox x:Name="BlockedList" MinHeight="260"/>
+              <Button Content="Unblock" HorizontalAlignment="Left" Click="OnRemoveBlocked"/>
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Backup">
+        <ScrollViewer>
+          <StackPanel Margin="12" Spacing="12">
+            <Border Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Back up and restore" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+                <TextBlock Foreground="#8EA0B8" TextWrapping="Wrap"
+                           Text="Save your settings, QSO log, ADIF log, Wanted list, and worked calls to one zip. After a clean install, restore that zip and start Signal DX again."/>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Back up…" MinWidth="110" Click="OnBackup"/>
+                  <Button Content="Restore…" MinWidth="110" Click="OnRestore"/>
+                </StackPanel>
+                <TextBlock x:Name="BackupStatus" Foreground="#7DFFB3" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+            <Border Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <TextBlock Text="What is included" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+                <TextBlock Foreground="#C5D0DE" TextWrapping="Wrap"
+                           Text="All settings (station, audio, CAT, decoder, display, alerts), the QSO log, the ADIF log, the Wanted list, and worked calls."/>
+                <TextBlock Foreground="#F2C14E" TextWrapping="Wrap"
+                           Text="The backup includes your QRZ and Club Log tokens in plain text. Keep the zip somewhere private."/>
+                <TextBlock x:Name="BackupFolder" Foreground="#8EA0B8" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="About">
+        <ScrollViewer>
+          <Border Margin="12" Padding="20" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Signal DX Digi Decoder" FontSize="22" FontWeight="Bold" Foreground="#F2C14E"/>
+              <TextBlock Text="Linux FT8 / FT4 operator console." Foreground="#8EA0B8"/>
+              <Grid Margin="0,12,0,0" ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+                <TextBlock Text="Creator" Foreground="#8EA0B8"/>
+                <TextBlock Grid.Column="1" Text="CJ Schmit/SchmitForge Digital" FontWeight="SemiBold" Foreground="#E7EEF6"/>
+                <TextBlock Grid.Row="1" Text="Call sign" Foreground="#8EA0B8"/>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="K9CJS" FontWeight="SemiBold" Foreground="#E7EEF6"/>
+                <TextBlock Grid.Row="2" Text="Email" Foreground="#8EA0B8"/>
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="cj.k9cjs@gmail.com" FontWeight="SemiBold" Foreground="#E7EEF6"/>
+                <TextBlock Grid.Row="3" Text="Website" Foreground="#8EA0B8"/>
+                <Button Grid.Row="3" Grid.Column="1" Content="schmitforge.com" HorizontalAlignment="Left" Click="OnOpenWebsite"/>
+                <TextBlock Grid.Row="4" Text="Version" Foreground="#8EA0B8"/>
+                <TextBlock x:Name="VersionText" Grid.Row="4" Grid.Column="1" FontWeight="SemiBold" Foreground="#E7EEF6"/>
+                <TextBlock Grid.Row="5" Text="Date created" Foreground="#8EA0B8"/>
+                <TextBlock Grid.Row="5" Grid.Column="1" Text="November 14, 2026" FontWeight="SemiBold" Foreground="#E7EEF6"/>
+              </Grid>
+              <TextBlock Margin="0,12,0,0" Text="Updates" FontWeight="SemiBold" Foreground="#F2C14E"/>
+              <CheckBox x:Name="UpdateCheck" Content="Check for updates automatically on startup" Foreground="#C5D0DE"/>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Releases" Click="OnOpenReleases"/>
+                <Button Content="How-to" Click="OnOpenHowto"/>
+              </StackPanel>
+              <TextBlock Margin="0,12,0,0" Text="Acknowledgments" FontWeight="SemiBold" Foreground="#F2C14E"/>
+              <TextBlock Foreground="#8EA0B8" TextWrapping="Wrap"
+                         Text="Signal DX uses JTDX Contest (jtdxjt9) by Arvo Järve, ES1JA, and contributors; WSJT-X ft8code, ft4code, and the WSPR protocol by Joe Taylor, K1JT, Steve Franke, K9AN, Bill Somerville, G4WJS, and the WSJT Development Group; and Hamlib. Those projects remain the property of their authors. Signal DX is not affiliated with or endorsed by JTDX Contest or WSJT-X."/>
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
   </DockPanel>
 </Window>

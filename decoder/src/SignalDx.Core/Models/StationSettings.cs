@@ -113,7 +113,10 @@ public sealed class StationSettings
     public string ExportFolder { get; set; } = "";
     public bool ClubLogEnabled { get; set; }
     public string ClubLogEmail { get; set; } = "";
+    /// <summary>Legacy Club Log password. REST uploads use <see cref="ClubLogApiToken"/>.</summary>
     public string ClubLogPassword { get; set; } = "";
+    /// <summary>Club Log API token (cl_…). Email and password uploads are no longer accepted.</summary>
+    public string ClubLogApiToken { get; set; } = "";
     public bool QrzEnabled { get; set; }
     public string QrzApiKey { get; set; } = "";
     /// <summary>QRZ.com account for XML callsign lookup (Logbooks tab).</summary>

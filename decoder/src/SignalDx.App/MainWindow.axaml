@@ -54,7 +54,7 @@
           <TextBlock Text="Phase" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,6,0"/>
           <TextBlock Text="{Binding PhaseLabel}" Foreground="#7DFFB3" VerticalAlignment="Center" Width="90"/>
           <TextBlock Text="Audio" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,6,0"/>
-          <ComboBox x:Name="DeviceBox" MinWidth="220" MaxWidth="360"/>
+          <ComboBox x:Name="DeviceBox" MinWidth="220" MaxWidth="360" SelectionChanged="OnInputPicked"/>
         </WrapPanel>
       </StackPanel>
     </Border>
