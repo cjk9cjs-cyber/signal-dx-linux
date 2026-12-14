@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -48,8 +49,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     int _decodeSeq;
     bool _uiReady;
     bool _fillingBands;
+    readonly AutoSequencer _seq = new();
     bool _tuning;
     bool _transmitting;
+    bool _holdCq;
+    bool _manualTxOverride;
+    bool _deferTx;
     int _tuneGen;
     int _txGen;
     string _phase = "Idle";
@@ -715,12 +720,25 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         EnableTxButton.Content = _settings.EnableTx ? "TX armed" : "Enable TX";
         if (!_settings.EnableTx)
         {
+            _holdCq = false;
             SetPhase("Idle");
             SetTools("TX disabled.");
             return;
         }
 
-        SetPhase("Armed");
+        string armed = ArmedMessage();
+        if (armed.StartsWith("CQ ", StringComparison.OrdinalIgnoreCase))
+        {
+            _holdCq = true;
+            _manualTxOverride = false;
+            _seq.StartCq();
+            SetPhase(_seq.Phase.ToString());
+        }
+        else
+        {
+            SetPhase(_seq.Phase == QsoPhase.Idle ? "Armed" : _seq.Phase.ToString());
+        }
+
         if (TryStartTxNow()) return;
         SetTools($"TX armed ({TxPeriod()}) → {ArmedMessage()}");
     }
@@ -844,21 +862,77 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     void OnMacroClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: MacroLine line }) return;
-        FreeText = line.Preview;
         if (IsWspr())
         {
+            FreeText = line.Preview;
             SetTools(TxLater);
             return;
         }
 
-        if (!_settings.EnableTx)
+        if (_tuning)
         {
-            SetTools($"Macro loaded (TX off) → {line.Preview}");
+            SetTools("Tune is running. Stop it before a macro.");
             return;
         }
 
-        if (_transmitting || _tuning || TryStartTxNow()) return;
-        SetTools($"TX armed ({TxPeriod()}) → {line.Preview}");
+        TxMacro macro = line.Macro;
+        string msg = Ft8MessageBuilder.Build(macro.Template, _settings, _dxCall, _report);
+        bool isCq = (macro.Kind is TxMacroKind.Cq or TxMacroKind.Custom) &&
+                    msg.StartsWith("CQ ", StringComparison.OrdinalIgnoreCase);
+        if (isCq)
+        {
+            _settings.CqTemplate = string.IsNullOrWhiteSpace(macro.Template)
+                ? "CQ {mycall} {mygrid}"
+                : macro.Template.Trim();
+            _holdCq = true;
+            _manualTxOverride = false;
+            _seq.StartCq();
+            DxCall = "";
+            DxGrid = "";
+            msg = Ft8MessageBuilder.Build(_settings.CqTemplate, _settings, "", _report);
+            FreeText = msg;
+            SetPhase(_seq.Phase.ToString());
+        }
+        else
+        {
+            _holdCq = false;
+            QsoPhase? phase = macro.Kind switch
+            {
+                TxMacroKind.Report => QsoPhase.CallingDx,
+                TxMacroKind.RReport => QsoPhase.SentReport,
+                TxMacroKind.Rrr => QsoPhase.SentRogerReport,
+                TxMacroKind.SeventyThree => QsoPhase.Sent73,
+                TxMacroKind.FreeText when AutoSequencer.ExtractQsoToken(msg) == Ft8QsoToken.SeventyThree
+                    => QsoPhase.SendingSeventyThree,
+                _ => null
+            };
+            if (phase is QsoPhase chosen)
+            {
+                _manualTxOverride = false;
+                _seq.SetManualPhase(chosen, DxCall, DxGrid, _report);
+                SetPhase(_seq.Phase.ToString());
+                msg = _seq.NextTxMessage(_settings) ?? msg;
+            }
+            else
+            {
+                _manualTxOverride = true;
+            }
+
+            FreeText = msg;
+        }
+
+        _settings.EnableTx = true;
+        EnableTxButton.Content = "TX armed";
+        if (_transmitting || TryStartTxNow()) return;
+        SetTools($"TX armed ({TxPeriod()}) → {msg}");
+    }
+
+    void OnAnswerDoubleTap(object? sender, TappedEventArgs e)
+    {
+        DecodeRow? row = (e.Source as Control)?.DataContext as DecodeRow
+            ?? (sender as ListBox)?.SelectedItem as DecodeRow;
+        if (row is null) return;
+        AnswerStation(row.Hit);
     }
 
     void OnClearBand(object? sender, RoutedEventArgs e)
@@ -879,9 +953,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         PaintWaterfall();
         if (_timing.JustRolled)
         {
+            bool ourSlot = _settings.EnableTx && !_transmitting && !_tuning && !IsWspr() &&
+                           _settings.TxEven == _timing.IsEvenSlot;
             if (_audio.IsRunning)
+            {
+                if (ourSlot && _settings.AutoSequence)
+                    _deferTx = true;
                 _ = DecodePreviousSlotAsync();
-            if (_settings.EnableTx && !_transmitting && !_tuning)
+            }
+
+            if (ourSlot && !_deferTx)
                 TryStartTxNow();
         }
 
@@ -906,6 +987,33 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         return message.Trim();
     }
 
+    string MessageToSend()
+    {
+        if (_holdCq)
+        {
+            return Ft8MessageBuilder.Build(
+                string.IsNullOrWhiteSpace(_settings.CqTemplate) ? "CQ {mycall} {mygrid}" : _settings.CqTemplate,
+                _settings, "", _report);
+        }
+
+        if (_settings.AutoSequence && !_manualTxOverride)
+        {
+            string? next = _seq.NextTxMessage(_settings);
+            if (!string.IsNullOrWhiteSpace(next))
+                return next;
+        }
+
+        return ArmedMessage();
+    }
+
+    string IdleOrSeqPhase()
+    {
+        if (!_settings.EnableTx) return "Idle";
+        if (_seq.Phase is QsoPhase.Idle or QsoPhase.Complete)
+            return _holdCq ? "CallingCq" : "Armed";
+        return _seq.Phase.ToString();
+    }
+
     void SetPhase(string phase) => Set(ref _phase, phase, nameof(PhaseLabel));
 
     bool TryStartTxNow()
@@ -923,7 +1031,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _timing.Tick(DateTime.UtcNow);
         if (_settings.TxEven != _timing.IsEvenSlot) return;
 
-        string message = ArmedMessage();
+        string message = MessageToSend();
+        if (!string.IsNullOrWhiteSpace(message))
+            FreeText = message;
         if (message.Length == 0)
         {
             SetTools("TX armed, but the message is empty.");
@@ -933,7 +1043,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         bool ft4 = _settings.Mode.Equals("FT4", StringComparison.OrdinalIgnoreCase);
         double seconds = ft4 ? Ft4ChannelEncoder.TxDurationSec : 12.64;
         double remaining = Math.Max(0, _timing.SlotSeconds - _timing.SecondsIntoSlot - 0.05);
-        if (remaining < seconds + 0.15)
+        if (remaining < 1.0)
         {
             SetTools("TX skipped — too late in this period (armed for the next one).");
             return;
@@ -995,7 +1105,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _playback.Stop();
         try { await _cat.SetPttAsync(false, true); } catch { /* drop the carrier anyway */ }
         _transmitting = false;
-        SetPhase(_settings.EnableTx ? "Armed" : "Idle");
+        SetPhase(IdleOrSeqPhase());
         if (status is not null)
             SetTools(status);
     }
@@ -1035,18 +1145,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (_timing.IsWspr)
         {
             SetTools("WSPR decode is not in this Linux build yet.");
+            FinishDeferredTx(false);
             return;
         }
 
         if (!_decoder.IsAvailable(_settings.JtdxJt9Path))
         {
             SetTools("jtdxjt9 was not found next to the app or on PATH.");
+            FinishDeferredTx(false);
             return;
         }
 
         if (_decoder.IsBusy)
         {
             SetTools("Still decoding the previous slot.");
+            FinishDeferredTx(false);
             return;
         }
 
@@ -1055,6 +1168,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (audio.Length < AudioCaptureService.SampleRate * 5)
         {
             SetTools($"Only {gotSec:0.0}s buffered. Leave Monitor running through a full {_settings.Mode} period.");
+            FinishDeferredTx(false);
             return;
         }
 
@@ -1067,24 +1181,32 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             {
                 if (seq != _decodeSeq) return;
                 AddHits(hits);
-                _tools = hits.Count == 0
-                    ? $"{_settings.Mode} — no decodes. Check the input level and device."
-                    : $"{hits.Count} decode{(hits.Count == 1 ? "" : "s")} from {slotUtc:HH:mm:ss}.";
-                UpdateStatus();
+                bool replied = _settings.AutoSequence && ReplyToCalls(hits);
+                if (!replied)
+                {
+                    _tools = hits.Count == 0
+                        ? $"{_settings.Mode} — no decodes. Check the input level and device."
+                        : $"{hits.Count} decode{(hits.Count == 1 ? "" : "s")} from {slotUtc:HH:mm:ss}.";
+                    UpdateStatus();
+                }
+
+                FinishDeferredTx(replied);
             });
         }
         catch (InvalidOperationException ex) when (ex.Message.Contains("busy", StringComparison.OrdinalIgnoreCase))
         {
             SetTools("Still decoding the previous slot.");
+            FinishDeferredTx(false);
         }
         catch (OperationCanceledException)
         {
-            // Window closed while jtdxjt9 was running.
+            _deferTx = false;
         }
         catch (Exception ex)
         {
             if (seq != _decodeSeq) return;
             SetTools("Decode failed: " + ex.Message);
+            FinishDeferredTx(false);
         }
     }
 
@@ -1109,14 +1231,231 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         EmptyRx.IsVisible = RxActivity.Count == 0;
     }
 
+    bool ReplyToCalls(IReadOnlyList<DecodeHit> hits)
+    {
+        bool any = false;
+        foreach (DecodeHit hit in hits)
+        {
+            if (TryAutoReply(hit))
+                any = true;
+        }
+
+        return any;
+    }
+
+    void FinishDeferredTx(bool replied)
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => FinishDeferredTx(replied));
+            return;
+        }
+
+        bool pending = _deferTx || replied;
+        _deferTx = false;
+        if (!pending || !_settings.EnableTx || _transmitting || _tuning)
+            return;
+        TryStartTxNow();
+    }
+
+    void AnswerStation(DecodeHit hit)
+    {
+        if (IsWspr())
+        {
+            SetTools(TxLater);
+            return;
+        }
+
+        if (_tuning)
+        {
+            SetTools("Tune is running. Stop it before answering.");
+            return;
+        }
+
+        string? call = string.IsNullOrWhiteSpace(hit.DxCall)
+            ? Ft8MessageBuilder.Parse(hit.Message).DxCall
+            : hit.DxCall;
+        if (string.IsNullOrWhiteSpace(call))
+        {
+            SetTools("No callsign on that decode.");
+            return;
+        }
+
+        DxCall = call;
+        if (!string.IsNullOrWhiteSpace(hit.DxGrid))
+            DxGrid = hit.DxGrid;
+        _settings.RxHz = hit.Hz;
+        Raise(nameof(RxHzText));
+        Raise(nameof(FreqText));
+        _holdCq = false;
+        _manualTxOverride = false;
+
+        string report = FormatSnr(hit.SnrDb);
+        bool continuing = _seq.DxCall.Equals(DxCall, StringComparison.OrdinalIgnoreCase) && IsMidQso();
+        if (continuing)
+            _seq.TryAdvanceFromDecode(hit.Message, _settings);
+        else
+        {
+            _seq.ArmFromDecode(hit.Message, _settings, report);
+            if (!string.Equals(_seq.DxCall, DxCall, StringComparison.OrdinalIgnoreCase))
+                _seq.StartWorking(DxCall, DxGrid, report);
+        }
+
+        if (!string.IsNullOrWhiteSpace(_seq.DxCall))
+            DxCall = _seq.DxCall;
+        if (!string.IsNullOrWhiteSpace(_seq.DxGrid))
+            DxGrid = _seq.DxGrid;
+        Report = report;
+        _seq.Report = report;
+        TxEven = !SlotTiming.IsEvenPeriodAt(hit.Utc, SlotSeconds());
+        ApplySeq(hit, $"Answer {DxCall} → {_seq.NextTxMessage(_settings)}");
+        if (!TryStartTxNow())
+            SetTools($"TX armed → {DxCall} ({TxPeriod()})  {FreeText}");
+    }
+
+    bool TryAutoReply(DecodeHit hit)
+    {
+        if (!_settings.EnableTx || !hit.IsToMe || IsWspr())
+            return false;
+
+        var token = AutoSequencer.ExtractQsoToken(CleanMessage(hit.Message));
+        if ((_holdCq || _seq.Phase == QsoPhase.CallingCq) && !IsMidQso())
+        {
+            Report = FormatSnr(hit.SnrDb);
+            _seq.Report = Report;
+            _seq.StartCq();
+            _holdCq = false;
+            if (!_seq.TryAdvanceFromDecode(hit.Message, _settings))
+                return false;
+            TxEven = !SlotTiming.IsEvenPeriodAt(hit.Utc, SlotSeconds());
+            ApplySeq(hit, $"CQ answered by {_seq.DxCall} → {_seq.NextTxMessage(_settings)}");
+            return true;
+        }
+
+        if (IsFromWorkingStation(hit) && IsMidQso())
+        {
+            if (!_seq.TryAdvanceFromDecode(hit.Message, _settings))
+            {
+                if (token is not (Ft8QsoToken.RogerReport or Ft8QsoToken.Rrr or Ft8QsoToken.SeventyThree or Ft8QsoToken.Rr73))
+                    return false;
+                _seq.QueueRr73(DxCall, DxGrid, _report);
+            }
+
+            if (_seq.Phase is QsoPhase.SentReport or QsoPhase.SentRogerReport)
+            {
+                Report = FormatSnr(hit.SnrDb);
+                _seq.Report = Report;
+            }
+
+            if (_seq.Phase == QsoPhase.Complete)
+            {
+                _settings.EnableTx = false;
+                EnableTxButton.Content = "Enable TX";
+                _holdCq = false;
+                SetPhase("Complete");
+                SetTools($"QSO complete with {_seq.DxCall}");
+                return true;
+            }
+
+            TxEven = !SlotTiming.IsEvenPeriodAt(hit.Utc, SlotSeconds());
+            ApplySeq(hit, $"{_seq.DxCall} → {_seq.Phase}: {_seq.NextTxMessage(_settings)}");
+            return true;
+        }
+
+        if (!IsMidQso() && _seq.Phase is QsoPhase.Idle or QsoPhase.Complete && LooksLikeIncomingCall(hit))
+        {
+            Report = FormatSnr(hit.SnrDb);
+            _seq.ArmFromDecode(hit.Message, _settings, Report);
+            if (string.IsNullOrWhiteSpace(_seq.DxCall))
+                return false;
+            TxEven = !SlotTiming.IsEvenPeriodAt(hit.Utc, SlotSeconds());
+            ApplySeq(hit, $"Auto-reply {_seq.DxCall} → {_seq.NextTxMessage(_settings)}");
+            return true;
+        }
+
+        return false;
+    }
+
+    void ApplySeq(DecodeHit hit, string status)
+    {
+        _manualTxOverride = false;
+        if (!string.IsNullOrWhiteSpace(_seq.DxCall))
+            DxCall = _seq.DxCall;
+        if (!string.IsNullOrWhiteSpace(_seq.DxGrid))
+            DxGrid = _seq.DxGrid;
+        _settings.RxHz = hit.Hz;
+        Raise(nameof(RxHzText));
+        Raise(nameof(FreqText));
+        string? next = _seq.NextTxMessage(_settings);
+        if (!string.IsNullOrWhiteSpace(next))
+            FreeText = next;
+        SetPhase(_seq.Phase.ToString());
+        _settings.EnableTx = true;
+        EnableTxButton.Content = "TX armed";
+        SetTools(status ?? "");
+    }
+
+    bool IsMidQso() =>
+        _seq.Phase is QsoPhase.CallingDx or QsoPhase.SentReport
+            or QsoPhase.SentRogerReport or QsoPhase.Sent73
+            or QsoPhase.SendingSeventyThree;
+
+    bool IsFromWorkingStation(DecodeHit hit)
+    {
+        string work = !string.IsNullOrWhiteSpace(_seq.DxCall) ? _seq.DxCall : _dxCall;
+        if (string.IsNullOrWhiteSpace(work)) return false;
+        string clean = CleanMessage(hit.Message);
+        var parts = clean.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2) return false;
+        string first = (Ft8MessageBuilder.UnwrapHashed(parts[0]) ?? parts[0]).Trim();
+        string their = (Ft8MessageBuilder.UnwrapHashed(parts[1]) ?? parts[1]).Trim();
+        if (!first.Equals(_settings.MyCall.Trim(), StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (their.StartsWith('<') || their is "..." or "<...>")
+            return false;
+        return their.Equals(work, StringComparison.OrdinalIgnoreCase) ||
+               (!string.IsNullOrWhiteSpace(hit.DxCall) &&
+                hit.DxCall.Equals(work, StringComparison.OrdinalIgnoreCase));
+    }
+
+    bool LooksLikeIncomingCall(DecodeHit hit)
+    {
+        string clean = CleanMessage(hit.Message);
+        var parts = clean.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2) return false;
+        string my = _settings.MyCall.Trim();
+        if (!parts[0].Equals(my, StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (parts[1].Equals(my, StringComparison.OrdinalIgnoreCase) || parts[1].StartsWith('<'))
+            return false;
+        if (parts.Length == 2)
+            return Ft8MessageBuilder.LooksLikeCall(parts[1]);
+        var token = AutoSequencer.ExtractQsoToken(clean);
+        return token is Ft8QsoToken.Grid or Ft8QsoToken.Report or Ft8QsoToken.RogerReport;
+    }
+
+    static string CleanMessage(string message) =>
+        Ft8MessageBuilder.UnwrapHashedTokens(Ft8MessageBuilder.StripDecodeDecorations(message));
+
+    double SlotSeconds() => _timing.SlotSeconds > 0 ? _timing.SlotSeconds : 15;
+
+    static string FormatSnr(double snr)
+    {
+        int v = (int)Math.Round(snr);
+        return v >= 0 ? $"+{v:00}" : $"{v:00}";
+    }
+
     void RefreshMacros()
     {
         string report = string.IsNullOrWhiteSpace(_report) ? "+00" : _report;
         Macros.Clear();
         foreach (TxMacro macro in Ft8MessageBuilder.DefaultMacros)
-            Macros.Add(new MacroLine(macro.Label, Ft8MessageBuilder.Build(macro.Template, _settings, _dxCall, report)));
+            Macros.Add(new MacroLine(macro, Ft8MessageBuilder.Build(macro.Template, _settings, _dxCall, report)));
         foreach (CustomMacroEntry custom in Ft8MessageBuilder.DefaultCustomMacros)
-            Macros.Add(new MacroLine(custom.Label, Ft8MessageBuilder.Build(custom.Template, _settings, _dxCall, report)));
+        {
+            TxMacro macro = Ft8MessageBuilder.ToTxMacro(custom);
+            Macros.Add(new MacroLine(macro, Ft8MessageBuilder.Build(macro.Template, _settings, _dxCall, report)));
+        }
     }
 
     void SetTools(string text)

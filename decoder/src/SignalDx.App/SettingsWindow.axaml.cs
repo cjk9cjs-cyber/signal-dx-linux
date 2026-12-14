@@ -155,7 +155,7 @@ public partial class SettingsWindow : Window
     static string VersionLabel()
     {
         var info = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        if (string.IsNullOrWhiteSpace(info)) return "3.1.0-linux";
+        if (string.IsNullOrWhiteSpace(info)) return "3.1.1-linux";
         int plus = info.IndexOf('+');
         return plus > 0 ? info[..plus] : info;
     }

@@ -13,6 +13,7 @@ public sealed class DecodeRow
     public required string Country { get; init; }
     public required string Message { get; init; }
     public required IBrush Brush { get; init; }
+    public required DecodeHit Hit { get; init; }
 
     public static DecodeRow From(DecodeHit hit)
     {
@@ -26,19 +27,22 @@ public sealed class DecodeRow
             Miles = hit.DistanceText,
             Country = hit.CountryText,
             Message = hit.Message,
-            Brush = new SolidColorBrush(Color.Parse(color))
+            Brush = new SolidColorBrush(Color.Parse(color)),
+            Hit = hit
         };
     }
 }
 
 public sealed class MacroLine
 {
-    public MacroLine(string label, string preview)
+    public MacroLine(TxMacro macro, string preview)
     {
-        Label = label;
+        Macro = macro;
+        Label = macro.Label;
         Preview = preview;
     }
 
+    public TxMacro Macro { get; }
     public string Label { get; }
     public string Preview { get; }
 }
