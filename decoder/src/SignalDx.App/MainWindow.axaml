@@ -77,7 +77,7 @@
           <TextBlock Text="Rx level" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,6,0"/>
           <ProgressBar Width="140" Height="12" Minimum="0" Maximum="1" Value="{Binding RxLevel}" VerticalAlignment="Center"/>
           <TextBlock Text="{Binding RxLevelText}" Foreground="#C5D0DE" VerticalAlignment="Center" MinWidth="72" Margin="8,0,0,0"/>
-          <Button Content="Enable TX" Margin="8,0,0,0" Click="OnTxNotReady"/>
+          <Button x:Name="EnableTxButton" Content="Enable TX" Margin="8,0,0,0" Click="OnEnableTxClick"/>
           <Button Content="Halt Tx" Margin="6,0,0,0" Click="OnHaltClick"/>
           <Button Content="Tune" Margin="6,0,0,0" Click="OnTuneClick"/>
           <CheckBox Content="Auto seq" IsChecked="{Binding AutoSequence}" Margin="14,0,0,0" Foreground="#C5D0DE"/>

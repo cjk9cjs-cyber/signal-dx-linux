@@ -20,7 +20,7 @@ namespace SignalDx;
 public partial class MainWindow : Window, INotifyPropertyChanged
 {
     const int MaxDecodeRows = 300;
-    const string TxLater = "Transmit is not in this Linux build yet.";
+    const string TxLater = "WSPR transmit is not in this Linux build yet.";
 
     readonly AudioCaptureService _audio = new();
     readonly AudioPlaybackService _playback = new();
@@ -49,7 +49,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     bool _uiReady;
     bool _fillingBands;
     bool _tuning;
+    bool _transmitting;
     int _tuneGen;
+    int _txGen;
+    string _phase = "Idle";
     CancellationTokenSource? _tuneCts;
 
     public ObservableCollection<DecodeRow> BandActivity { get; } = new();
@@ -82,6 +85,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             _timer.Stop();
             try { _tuneCts?.Cancel(); } catch { /* window is closing */ }
+            _txGen++;
+            _transmitting = false;
             _playback.Dispose();
             _decoder.Dispose();
             _audio.Dispose();
@@ -172,7 +177,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         set => Set(ref _freeText, value ?? "");
     }
 
-    public string PhaseLabel => "Idle";
+    public string PhaseLabel => _phase;
     public string UtcClock => _utcClock;
     public string SlotLabel => _slotLabel;
     public string Status => _status;
@@ -272,6 +277,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _cat.StatusChanged += OnCatStatus;
         _ = Task.Run(FindTools);
         _timing.Tick(DateTime.UtcNow);
+        _settings.EnableTx = false;
+        EnableTxButton.Content = "Enable TX";
         _uiReady = true;
         _timer.Start();
         UpdateStatus();
@@ -690,11 +697,42 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         UpdateStatus();
     }
 
-    void OnTxNotReady(object? sender, RoutedEventArgs e) =>
-        SetTools(TxLater);
+    void OnEnableTxClick(object? sender, RoutedEventArgs e)
+    {
+        if (IsWspr())
+        {
+            SetTools(TxLater);
+            return;
+        }
+
+        if (_tuning)
+        {
+            SetTools("Tune is running. Stop it before enabling TX.");
+            return;
+        }
+
+        _settings.EnableTx = !_settings.EnableTx;
+        EnableTxButton.Content = _settings.EnableTx ? "TX armed" : "Enable TX";
+        if (!_settings.EnableTx)
+        {
+            SetPhase("Idle");
+            SetTools("TX disabled.");
+            return;
+        }
+
+        SetPhase("Armed");
+        if (TryStartTxNow()) return;
+        SetTools($"TX armed ({TxPeriod()}) → {ArmedMessage()}");
+    }
 
     async void OnTuneClick(object? sender, RoutedEventArgs e)
     {
+        if (_transmitting)
+        {
+            SetTools("TX is on. Halt Tx before Tune.");
+            return;
+        }
+
         if (_tuning)
         {
             await StopTuneAsync("Tune stopped.");
@@ -749,6 +787,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (_tuning)
             await StopTuneAsync("Tune halted.");
+        else if (_transmitting)
+            await StopTxAsync(_settings.EnableTx
+                ? "TX halted. Still armed — click Enable TX to turn it off."
+                : "TX halted.");
         else
             SetTools("Transmit is idle.");
     }
@@ -801,9 +843,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     void OnMacroClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is Button { DataContext: MacroLine line })
-            FreeText = line.Preview;
-        SetTools(TxLater);
+        if (sender is not Button { DataContext: MacroLine line }) return;
+        FreeText = line.Preview;
+        if (IsWspr())
+        {
+            SetTools(TxLater);
+            return;
+        }
+
+        if (!_settings.EnableTx)
+        {
+            SetTools($"Macro loaded (TX off) → {line.Preview}");
+            return;
+        }
+
+        if (_transmitting || _tuning || TryStartTxNow()) return;
+        SetTools($"TX armed ({TxPeriod()}) → {line.Preview}");
     }
 
     void OnClearBand(object? sender, RoutedEventArgs e)
@@ -822,9 +877,127 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         _timing.Tick(DateTime.UtcNow);
         PaintWaterfall();
-        if (_timing.JustRolled && _audio.IsRunning)
-            _ = DecodePreviousSlotAsync();
+        if (_timing.JustRolled)
+        {
+            if (_audio.IsRunning)
+                _ = DecodePreviousSlotAsync();
+            if (_settings.EnableTx && !_transmitting && !_tuning)
+                TryStartTxNow();
+        }
+
         UpdateStatus();
+    }
+
+    bool IsWspr() =>
+        _settings.Mode.Equals("WSPR", StringComparison.OrdinalIgnoreCase) ||
+        _settings.Mode.Equals("WSPR2", StringComparison.OrdinalIgnoreCase);
+
+    string TxPeriod() => _settings.TxEven ? "even" : "odd";
+
+    string ArmedMessage()
+    {
+        string message = (_freeText ?? "").Trim();
+        if (message.StartsWith('→'))
+            message = message.TrimStart('→', ' ').Trim();
+        if (message.Length == 0)
+            message = Ft8MessageBuilder.Build(
+                string.IsNullOrWhiteSpace(_settings.CqTemplate) ? "CQ {mycall} {mygrid}" : _settings.CqTemplate,
+                _settings, _dxCall, _report);
+        return message.Trim();
+    }
+
+    void SetPhase(string phase) => Set(ref _phase, phase, nameof(PhaseLabel));
+
+    bool TryStartTxNow()
+    {
+        if (!_settings.EnableTx || _transmitting || _tuning || IsWspr()) return false;
+        _timing.Tick(DateTime.UtcNow);
+        if (_settings.TxEven != _timing.IsEvenSlot) return false;
+        _ = TransmitArmedAsync();
+        return true;
+    }
+
+    async Task TransmitArmedAsync()
+    {
+        if (_transmitting || _tuning || !_settings.EnableTx || IsWspr()) return;
+        _timing.Tick(DateTime.UtcNow);
+        if (_settings.TxEven != _timing.IsEvenSlot) return;
+
+        string message = ArmedMessage();
+        if (message.Length == 0)
+        {
+            SetTools("TX armed, but the message is empty.");
+            return;
+        }
+
+        bool ft4 = _settings.Mode.Equals("FT4", StringComparison.OrdinalIgnoreCase);
+        double seconds = ft4 ? Ft4ChannelEncoder.TxDurationSec : 12.64;
+        double remaining = Math.Max(0, _timing.SlotSeconds - _timing.SecondsIntoSlot - 0.05);
+        if (remaining < seconds + 0.15)
+        {
+            SetTools("TX skipped — too late in this period (armed for the next one).");
+            return;
+        }
+
+        int gen = ++_txGen;
+        _transmitting = true;
+        SetPhase("TX");
+        int startSlot = _timing.SlotIndex;
+        try
+        {
+            string? encoder = ft4
+                ? Ft8CodePaths.FindFt4Code() ?? Ft8CodePaths.FindFt8Code()
+                : Ft8CodePaths.FindFt8Code();
+            int hz = Math.Clamp(_settings.TxHz, 200, 3000);
+            float drive = (float)Math.Clamp(_settings.TxDrivePercent / 100.0, 0, 1);
+            float[] audio = await Task.Run(
+                () => Ft8ToneGenerator.Generate(message, hz, seconds, drive01: 1.0, mode: _settings.Mode, codeExeHint: encoder));
+            if (gen != _txGen || !_settings.EnableTx) return;
+
+            _playback.PlayMono(audio, AudioCaptureService.SampleRate, _settings.OutputDeviceName, drive);
+            await Task.Delay(80);
+            if (gen != _txGen) return;
+            if (!_playback.IsPlaying)
+                throw new InvalidOperationException("TX audio did not start. Check the output device under Settings, Audio.");
+
+            string catNote = await KeyRadioAsync();
+            if (gen != _txGen)
+            {
+                _playback.Stop();
+                try { await _cat.SetPttAsync(false, true); } catch { /* Halt already ran */ }
+                return;
+            }
+
+            SetTools($"TX: {message} @ {hz} Hz → {_playback.DeviceName}.{catNote}");
+            var end = DateTime.UtcNow.AddSeconds(seconds + 0.15);
+            while (_transmitting && gen == _txGen && DateTime.UtcNow < end)
+            {
+                _timing.Tick(DateTime.UtcNow);
+                if (_timing.SlotIndex != startSlot) break;
+                await Task.Delay(40);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (gen == _txGen)
+                SetTools("TX failed: " + ex.Message);
+        }
+        finally
+        {
+            if (gen == _txGen)
+                await StopTxAsync(null);
+        }
+    }
+
+    async Task StopTxAsync(string? status)
+    {
+        _txGen++;
+        _playback.Stop();
+        try { await _cat.SetPttAsync(false, true); } catch { /* drop the carrier anyway */ }
+        _transmitting = false;
+        SetPhase(_settings.EnableTx ? "Armed" : "Idle");
+        if (status is not null)
+            SetTools(status);
     }
 
     void PaintWaterfall()
