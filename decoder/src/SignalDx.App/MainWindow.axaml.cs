@@ -585,14 +585,44 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     async Task PushDialAsync()
     {
-        if (!_cat.IsConnected) return;
+        string band = _settings.Band;
+        double mhz = _settings.DialMhz;
+        string mode = string.IsNullOrWhiteSpace(_settings.HamlibMode) ? "DATA-U" : _settings.HamlibMode;
         try
         {
-            await _cat.SetDialMhzAsync(_settings.DialMhz);
+            if (!_cat.IsConnected)
+            {
+                if (_settings.CatBackend == CatBackend.None)
+                {
+                    OnCatStatus($"Band {band} {mhz:0.000} MHz. CAT is off.");
+                    return;
+                }
+
+                if (!_cat.IsRigctldManaged && _settings.CatBackend == CatBackend.HamlibTcp)
+                    _cat.StartRigctld(_settings);
+                await _cat.ApplySettingsAsync(_settings);
+            }
+
+            if (!_cat.IsConnected)
+            {
+                OnCatStatus($"Band {band} {mhz:0.000} MHz on screen. Radio was not connected.");
+                return;
+            }
+
+            await _cat.SetDialMhzAsync(mhz);
+            try
+            {
+                await _cat.SetModeAsync(mode);
+                OnCatStatus($"Radio {band} {mhz:0.000} MHz {mode}");
+            }
+            catch (Exception ex)
+            {
+                OnCatStatus($"Radio {band} {mhz:0.000} MHz. Mode {mode} failed: {ex.Message}");
+            }
         }
         catch (Exception ex)
         {
-            SetTools("CAT: " + ex.Message);
+            OnCatStatus($"Band {band} stayed on the radio: {ex.Message}");
         }
     }
 
