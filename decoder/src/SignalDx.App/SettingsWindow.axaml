@@ -322,6 +322,25 @@
         </ScrollViewer>
       </TabItem>
 
+      <TabItem Header="Continents">
+        <ScrollViewer>
+          <Border Margin="12" Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Ignore continents" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+              <TextBlock Foreground="#8EA0B8" TextWrapping="Wrap"
+                         Text="Check a continent to ignore its stations. Those decodes are hidden from Band Activity and RX Frequency, and never trigger alerts or auto-replies. Continent comes from the callsign prefix."/>
+              <CheckBox x:Name="ContinentNa" Tag="NA" Content="North America (NA)" Foreground="#C5D0DE" IsCheckedChanged="OnContinentChecked"/>
+              <CheckBox x:Name="ContinentSa" Tag="SA" Content="South America (SA)" Foreground="#C5D0DE" IsCheckedChanged="OnContinentChecked"/>
+              <CheckBox x:Name="ContinentEu" Tag="EU" Content="Europe (EU)" Foreground="#C5D0DE" IsCheckedChanged="OnContinentChecked"/>
+              <CheckBox x:Name="ContinentAf" Tag="AF" Content="Africa (AF)" Foreground="#C5D0DE" IsCheckedChanged="OnContinentChecked"/>
+              <CheckBox x:Name="ContinentAs" Tag="AS" Content="Asia (AS)" Foreground="#C5D0DE" IsCheckedChanged="OnContinentChecked"/>
+              <CheckBox x:Name="ContinentOc" Tag="OC" Content="Oceania (OC)" Foreground="#C5D0DE" IsCheckedChanged="OnContinentChecked"/>
+              <CheckBox x:Name="ContinentAn" Tag="AN" Content="Antarctica (AN)" Foreground="#C5D0DE" IsCheckedChanged="OnContinentChecked"/>
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+      </TabItem>
+
       <TabItem Header="Blocked">
         <ScrollViewer>
           <Border Margin="12" Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">

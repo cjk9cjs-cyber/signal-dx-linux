@@ -13,6 +13,7 @@ using SignalDx.Band;
 using SignalDx.Cat;
 using SignalDx.Dsp;
 using SignalDx.Ft8;
+using SignalDx.Geo;
 using SignalDx.Logging;
 using SignalDx.Models;
 using SignalDx.Services;
@@ -226,8 +227,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get => _settings.AutoSequence;
         set
         {
+            if (_settings.AutoSequence == value) return;
             _settings.AutoSequence = value;
             Raise();
+            ApplyArmButtons();
         }
     }
 
@@ -305,8 +308,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _ = Task.Run(FindTools);
         _timing.Tick(DateTime.UtcNow);
         _settings.EnableTx = false;
-        EnableTxButton.Content = "Enable TX";
+        _settings.BlockedContinents ??= [];
         _uiReady = true;
+        ApplyArmButtons();
         _timer.Start();
         UpdateStatus();
         _cat.FrequencyChanged += OnRadioFrequency;
@@ -793,7 +797,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         _settings.EnableTx = !_settings.EnableTx;
-        EnableTxButton.Content = _settings.EnableTx ? "TX armed" : "Enable TX";
+        ApplyArmButtons();
         if (!_settings.EnableTx)
         {
             _holdCq = false;
@@ -835,6 +839,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         int gen = ++_tuneGen;
         _tuning = true;
+        ApplyArmButtons();
         _tuneCts?.Cancel();
         _tuneCts?.Dispose();
         _tuneCts = new CancellationTokenSource();
@@ -931,9 +936,65 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _playback.Stop();
         try { await _cat.SetPttAsync(false, true); } catch { /* drop the carrier anyway */ }
         _tuning = false;
+        ApplyArmButtons();
         if (status is not null)
             SetTools(status);
     }
+
+    void OnAutoReplyClick(object? sender, RoutedEventArgs e)
+    {
+        AutoSequence = !AutoSequence;
+        SetTools(AutoSequence
+            ? "Auto reply ON"
+            : "Auto reply OFF — macros stay until you pick them");
+    }
+
+    void ApplyArmButtons()
+    {
+        EnableTxButton.Content = _settings.EnableTx ? "TX ON" : "Enable TX";
+        TuneButton.Content = _tuning ? "TUNE ON" : "Tune";
+        AutoReplyButton.Content = _settings.AutoSequence ? "Auto reply ON" : "Auto reply";
+        SetArmed(EnableTxButton, _settings.EnableTx);
+        SetArmed(TuneButton, _tuning);
+        SetArmed(AutoReplyButton, _settings.AutoSequence);
+    }
+
+    static void SetArmed(Button button, bool on)
+    {
+        if (on) button.Classes.Add("on");
+        else button.Classes.Remove("on");
+    }
+
+    public void IgnoreContinentChanged(string code, bool blocked)
+    {
+        if (blocked)
+            HideIgnoredDecodes();
+        SetTools(blocked
+            ? $"Ignoring {ContinentMap.DisplayName(code)}"
+            : $"Allowing {ContinentMap.DisplayName(code)}");
+    }
+
+    void HideIgnoredDecodes()
+    {
+        for (int i = BandActivity.Count - 1; i >= 0; i--)
+        {
+            if (IsIgnored(BandActivity[i].Hit))
+                BandActivity.RemoveAt(i);
+        }
+
+        for (int i = RxActivity.Count - 1; i >= 0; i--)
+        {
+            if (IsIgnored(RxActivity[i].Hit))
+                RxActivity.RemoveAt(i);
+        }
+
+        EmptyBand.IsVisible = BandActivity.Count == 0;
+        EmptyRx.IsVisible = RxActivity.Count == 0;
+    }
+
+    bool IsIgnored(DecodeHit hit) =>
+        CallBlockList.IsBlocked(_settings.BlockedCalls, hit.DxCall) ||
+        ContinentMap.IsBlocked(_settings.BlockedContinents, hit.Country);
 
     void OnMacroClick(object? sender, RoutedEventArgs e)
     {
@@ -998,7 +1059,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         _settings.EnableTx = true;
-        EnableTxButton.Content = "TX armed";
+        ApplyArmButtons();
         if (_transmitting || TryStartTxNow()) return;
         SetTools($"TX armed ({TxPeriod()}) → {msg}");
     }
@@ -1267,13 +1328,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 if (seq != _decodeSeq) return;
+                int blocked = 0;
+                if (_settings.BlockedCalls.Count > 0 || _settings.BlockedContinents.Count > 0)
+                {
+                    var visible = hits.Where(h => !IsIgnored(h)).ToList();
+                    blocked = hits.Count - visible.Count;
+                    hits = visible;
+                }
+
                 AddHits(hits);
                 bool replied = _settings.AutoSequence && ReplyToCalls(hits);
                 if (!replied)
                 {
+                    string hidden = blocked > 0 ? $" · {blocked} blocked" : "";
                     _tools = hits.Count == 0
-                        ? $"{_settings.Mode} — no decodes. Check the input level and device."
-                        : $"{hits.Count} decode{(hits.Count == 1 ? "" : "s")} from {slotUtc:HH:mm:ss}.";
+                        ? $"{_settings.Mode} — no decodes. Check the input level and device.{hidden}"
+                        : $"{hits.Count} decode{(hits.Count == 1 ? "" : "s")} from {slotUtc:HH:mm:ss}.{hidden}";
                     UpdateStatus();
                 }
 
@@ -1301,7 +1371,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         for (int i = hits.Count - 1; i >= 0; i--)
         {
-            if (CallBlockList.IsBlocked(_settings.BlockedCalls, hits[i].DxCall))
+            if (IsIgnored(hits[i]))
                 continue;
             DecodeRow row = DecodeRow.From(hits[i]);
             BandActivity.Insert(0, row);
@@ -1402,7 +1472,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     bool TryAutoReply(DecodeHit hit)
     {
-        if (!_settings.EnableTx || !hit.IsToMe || IsWspr())
+        if (!_settings.EnableTx || !hit.IsToMe || IsWspr() || IsIgnored(hit))
             return false;
 
         var token = AutoSequencer.ExtractQsoToken(CleanMessage(hit.Message));
@@ -1437,7 +1507,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_seq.Phase == QsoPhase.Complete)
             {
                 _settings.EnableTx = false;
-                EnableTxButton.Content = "Enable TX";
+                ApplyArmButtons();
                 _holdCq = false;
                 SetPhase("Complete");
                 SetTools($"QSO complete with {_seq.DxCall}");
@@ -1478,7 +1548,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             FreeText = next;
         SetPhase(_seq.Phase.ToString());
         _settings.EnableTx = true;
-        EnableTxButton.Content = "TX armed";
+        ApplyArmButtons();
         SetTools(status ?? "");
     }
 

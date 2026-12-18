@@ -147,6 +147,12 @@ public sealed class StationSettings
     /// <summary>Blocked callsigns / wildcards (K1ABC, K1*). Their decodes are hidden and never trigger alerts or auto-replies.</summary>
     public List<string> BlockedCalls { get; set; } = [];
 
+    /// <summary>
+    /// Continents to ignore (NA, SA, EU, AF, AS, OC, AN). Checked = blocked.
+    /// Matching decodes are hidden and never trigger alerts or auto-replies.
+    /// </summary>
+    public List<string> BlockedContinents { get; set; } = [];
+
     /// <summary>When true, check GitHub Releases for a newer version shortly after startup.</summary>
     public bool CheckForUpdatesOnStartup { get; set; } = true;
 

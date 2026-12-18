@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using SignalDx.Audio;
 using SignalDx.Cat;
 using SignalDx.Ft8;
+using SignalDx.Geo;
 using SignalDx.Logging;
 using SignalDx.Models;
 using SignalDx.Services;
@@ -139,6 +140,14 @@ public partial class SettingsWindow : Window
         WantedPath.Text = "Saved to " + _wantedStore.FilePath;
 
         UpdateCheck.IsChecked = _settings.CheckForUpdatesOnStartup;
+        _settings.BlockedContinents ??= [];
+        ContinentNa.IsChecked = ContinentOn("NA");
+        ContinentSa.IsChecked = ContinentOn("SA");
+        ContinentEu.IsChecked = ContinentOn("EU");
+        ContinentAf.IsChecked = ContinentOn("AF");
+        ContinentAs.IsChecked = ContinentOn("AS");
+        ContinentOc.IsChecked = ContinentOn("OC");
+        ContinentAn.IsChecked = ContinentOn("AN");
         VersionText.Text = VersionLabel();
         BackupFolder.Text = "Live data folder: " + SettingsBackupService.DataDir;
         _filling = false;
@@ -155,7 +164,7 @@ public partial class SettingsWindow : Window
     static string VersionLabel()
     {
         var info = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        if (string.IsNullOrWhiteSpace(info)) return "3.1.1-linux";
+        if (string.IsNullOrWhiteSpace(info)) return "3.2.1-linux";
         int plus = info.IndexOf('+');
         return plus > 0 ? info[..plus] : info;
     }
@@ -340,6 +349,37 @@ public partial class SettingsWindow : Window
         _settings.WantedAlertCqOnly = WantedCqBox.IsChecked == true;
         _settings.WantedAlertSoundPath = (WantedSound.Text ?? "").Trim();
         _settings.CheckForUpdatesOnStartup = UpdateCheck.IsChecked == true;
+        ReadContinents();
+    }
+
+    bool ContinentOn(string code) =>
+        _settings.BlockedContinents.Any(c => c.Equals(code, StringComparison.OrdinalIgnoreCase));
+
+    void ReadContinents()
+    {
+        _settings.BlockedContinents =
+        [
+            ..new (CheckBox Box, string Code)[]
+            {
+                (ContinentNa, "NA"),
+                (ContinentSa, "SA"),
+                (ContinentEu, "EU"),
+                (ContinentAf, "AF"),
+                (ContinentAs, "AS"),
+                (ContinentOc, "OC"),
+                (ContinentAn, "AN")
+            }.Where(item => item.Box.IsChecked == true).Select(item => item.Code)
+        ];
+    }
+
+    void OnContinentChecked(object? sender, RoutedEventArgs e)
+    {
+        if (_filling || !_loaded) return;
+        ReadContinents();
+        Persist();
+        if (sender is not CheckBox box || box.Tag is not string code || Owner is not MainWindow main)
+            return;
+        main.IgnoreContinentChanged(code, box.IsChecked == true);
     }
 
     static int ReadInt(string? text, int fallback, int min, int max)
