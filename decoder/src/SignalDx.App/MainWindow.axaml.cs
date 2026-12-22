@@ -56,6 +56,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     bool _uiReady;
     bool _fillingBands;
     readonly AutoSequencer _seq = new();
+    readonly DxFoxQueue _fox = new();
+    int _houndCallHz = 1500;
+    string _appliedDxMode = DxExpedition.None;
     bool _tuning;
     bool _transmitting;
     bool _holdCq;
@@ -251,7 +254,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             _settings.LockTxToRx = value;
             if (value)
-                _settings.TxHz = _settings.RxHz;
+                SetTxHz(_settings.RxHz);
             Raise();
             Raise(nameof(TxHzText));
         }
@@ -266,7 +269,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             {
                 _settings.RxHz = Math.Clamp(hz, 0, 5000);
                 if (_settings.LockTxToRx)
-                    _settings.TxHz = _settings.RxHz;
+                    SetTxHz(_settings.RxHz);
             }
 
             Raise();
@@ -287,8 +290,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             }
 
             if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int hz))
-                _settings.TxHz = Math.Clamp(hz, 0, 5000);
-            Raise();
+                SetTxHz(hz);
+            else
+                Raise();
         }
     }
 
@@ -309,7 +313,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _timing.Tick(DateTime.UtcNow);
         _settings.EnableTx = false;
         _settings.BlockedContinents ??= [];
+        _settings.DxExpeditionMode = DxExpedition.Normalize(_settings.DxExpeditionMode);
+        _settings.FoxStreamCount = DxExpedition.ClampFoxStreams(
+            _settings.FoxStreamCount <= 0 ? DxExpedition.MaxFoxStreams : _settings.FoxStreamCount);
         _uiReady = true;
+        if (_settings.DxExpeditionMode != DxExpedition.None)
+            SetDxExpeditionMode(_settings.DxExpeditionMode, announce: false);
         ApplyArmButtons();
         _timer.Start();
         UpdateStatus();
@@ -484,6 +493,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         BandPreset? preset = BandPlan.Find(_settings.Band, mode);
         _settings.Mode = mode;
         _timing.SetMode(mode);
+        if (DxExpedition.IsActive(_settings) && !mode.Equals("FT8", StringComparison.OrdinalIgnoreCase))
+            SetDxExpeditionMode(DxExpedition.None, announce: false);
         if (preset is not null)
         {
             _settings.Band = preset.Band;
@@ -512,6 +523,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _settings.DialMhz = preset.DialMhz;
         _settings.Mode = preset.Mode;
         _timing.SetMode(preset.Mode);
+        if (DxExpedition.IsActive(_settings) &&
+            !preset.Mode.Equals("FT8", StringComparison.OrdinalIgnoreCase))
+            SetDxExpeditionMode(DxExpedition.None, announce: false);
         if (modeChanged)
         {
             ModeBox.SelectedIndex = preset.Mode.ToUpperInvariant() switch
@@ -699,6 +713,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _settingsWindow = null;
             LoadDevices();
             Raise(nameof(LockTxToRx));
+            SyncDxExpeditionFromSettings();
         };
         _settingsWindow.Show(this);
     }
@@ -803,6 +818,35 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _holdCq = false;
             SetPhase("Idle");
             SetTools("TX disabled.");
+            return;
+        }
+
+        if (DxExpedition.IsFox(_settings))
+        {
+            _holdCq = true;
+            _manualTxOverride = false;
+            TxEven = true;
+            SetTxHz(DxExpedition.ClampFoxTxHz(_settings.TxHz));
+            FreeText = BuildCqMessage();
+            SetPhase("Fox");
+            if (TryStartTxNow()) return;
+            SetTools($"Fox TX armed ({TxPeriod()}) → {FreeText}");
+            return;
+        }
+
+        if (DxExpedition.IsHound(_settings))
+        {
+            _holdCq = false;
+            if (_seq.Phase is QsoPhase.Idle or QsoPhase.Complete or QsoPhase.CallingCq)
+            {
+                _settings.EnableTx = false;
+                ApplyArmButtons();
+                SetTools("Hound mode — call the Fox, do not call CQ. Double-click the Fox to answer.");
+                return;
+            }
+
+            if (TryStartTxNow()) return;
+            SetTools($"TX armed ({TxPeriod()}) → {MessageToSend()}");
             return;
         }
 
@@ -954,15 +998,255 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         EnableTxButton.Content = _settings.EnableTx ? "TX ON" : "Enable TX";
         TuneButton.Content = _tuning ? "TUNE ON" : "Tune";
         AutoReplyButton.Content = _settings.AutoSequence ? "Auto reply ON" : "Auto reply";
+        HoundButton.Content = DxExpedition.IsHound(_settings) ? "Hound ON" : "Hound";
+        FoxButton.Content = DxExpedition.IsFox(_settings) ? "Fox ON" : "Fox";
         SetArmed(EnableTxButton, _settings.EnableTx);
         SetArmed(TuneButton, _tuning);
         SetArmed(AutoReplyButton, _settings.AutoSequence);
+        SetArmed(HoundButton, DxExpedition.IsHound(_settings));
+        SetArmed(FoxButton, DxExpedition.IsFox(_settings));
     }
 
     static void SetArmed(Button button, bool on)
     {
         if (on) button.Classes.Add("on");
         else button.Classes.Remove("on");
+    }
+
+    void OnHoundClick(object? sender, RoutedEventArgs e) =>
+        SetDxExpeditionMode(DxExpedition.IsHound(_settings) ? DxExpedition.None : DxExpedition.Hound);
+
+    void OnFoxClick(object? sender, RoutedEventArgs e) =>
+        SetDxExpeditionMode(DxExpedition.IsFox(_settings) ? DxExpedition.None : DxExpedition.Fox);
+
+    void SyncDxExpeditionFromSettings()
+    {
+        string mode = DxExpedition.Normalize(_settings.DxExpeditionMode);
+        _settings.FoxStreamCount = DxExpedition.ClampFoxStreams(
+            _settings.FoxStreamCount <= 0 ? DxExpedition.MaxFoxStreams : _settings.FoxStreamCount);
+        if (mode != _appliedDxMode)
+            SetDxExpeditionMode(mode, announce: true);
+        else if (DxExpedition.IsHound(_settings) && _settings.HoundTxFrequencyControl &&
+                 _seq.Phase is not QsoPhase.SentRogerReport)
+            SetTxHz(_houndCallHz);
+        else if (DxExpedition.IsFox(_settings))
+            SetTxHz(_settings.TxHz);
+        ApplyArmButtons();
+    }
+
+    void SetDxExpeditionMode(string? mode, bool announce = true)
+    {
+        string next = DxExpedition.Normalize(mode);
+        string prev = _appliedDxMode;
+        _settings.DxExpeditionMode = next;
+        if (prev == next)
+        {
+            ApplyArmButtons();
+            return;
+        }
+
+        _fox.Clear();
+        _appliedDxMode = next;
+
+        if (next != DxExpedition.None &&
+            !_settings.Mode.Equals("FT8", StringComparison.OrdinalIgnoreCase))
+        {
+            ModeBox.SelectedIndex = 0;
+        }
+
+        if (next == DxExpedition.Hound)
+        {
+            _holdCq = false;
+            AutoSequence = true;
+            TxEven = false;
+            RememberHoundCallFrequency();
+            if (_settings.HoundTxFrequencyControl)
+                SetTxHz(_houndCallHz);
+            if (_seq.Phase == QsoPhase.CallingCq)
+            {
+                _seq.Reset();
+                SetPhase("Idle");
+                FreeText = "";
+            }
+        }
+        else if (next == DxExpedition.Fox)
+        {
+            AutoSequence = true;
+            TxEven = true;
+            int hz = _settings.TxHz is >= 300 and <= 900 ? _settings.TxHz : 600;
+            SetTxHz(hz);
+            FreeText = BuildCqMessage();
+            SetPhase("Fox");
+        }
+
+        ApplyArmButtons();
+        SaveSettings();
+        if (announce)
+        {
+            SetTools(next switch
+            {
+                DxExpedition.Hound =>
+                    "Hound ON — call the Fox at 1000+ Hz. After their report, R+report on the Fox frequency, then 73.",
+                DxExpedition.Fox =>
+                    $"Fox ON — TX {_settings.TxHz} Hz, up to {_settings.FoxStreamCount} streams 60 Hz apart. CQ on even periods.",
+                _ => "DX Expedition off"
+            });
+        }
+    }
+
+    void SetTxHz(int hz)
+    {
+        if (!IsWspr())
+        {
+            if (DxExpedition.IsFox(_settings))
+                hz = DxExpedition.ClampFoxTxHz(hz);
+            else if (DxExpedition.IsHound(_settings) && _settings.HoundTxFrequencyControl &&
+                     _seq.Phase is not QsoPhase.SentRogerReport)
+                hz = DxExpedition.ClampHoundCallHz(hz);
+        }
+
+        _settings.TxHz = Math.Clamp(hz, 0, 5000);
+        if (DxExpedition.IsHound(_settings) && _settings.TxHz >= DxExpedition.HoundCallMinHz)
+            _houndCallHz = _settings.TxHz;
+        Raise(nameof(TxHzText));
+    }
+
+    string BuildCqMessage() => Ft8MessageBuilder.Build(
+        string.IsNullOrWhiteSpace(_settings.CqTemplate) ? "CQ {mycall} {mygrid}" : _settings.CqTemplate,
+        _settings, "", _report);
+
+    void RememberHoundCallFrequency()
+    {
+        int hz = _settings.TxHz;
+        if (hz < DxExpedition.HoundCallMinHz)
+            hz = 1500;
+        _houndCallHz = DxExpedition.ClampHoundCallHz(hz);
+    }
+
+    void RestoreHoundCallFrequency()
+    {
+        if (!DxExpedition.IsHound(_settings) || !_settings.HoundTxFrequencyControl) return;
+        SetTxHz(_houndCallHz);
+    }
+
+    void ApplyHoundFrequencies(DecodeHit hit)
+    {
+        if (!DxExpedition.IsHound(_settings) || !_settings.HoundTxFrequencyControl) return;
+        if (_seq.Phase == QsoPhase.SentRogerReport)
+            SetTxHz(hit.Hz);
+        else if (_seq.Phase is QsoPhase.SendingSeventyThree or QsoPhase.Complete)
+            RestoreHoundCallFrequency();
+        else if (_seq.Phase is QsoPhase.CallingDx or QsoPhase.SentReport)
+            SetTxHz(_houndCallHz);
+    }
+
+    bool TryFoxObserve(DecodeHit hit)
+    {
+        if (!DxExpedition.IsFox(_settings) || !hit.IsToMe || IsIgnored(hit))
+            return false;
+        if (!_fox.TryObserve(hit, _settings, out string? logCall))
+            return false;
+
+        _settings.EnableTx = true;
+        TxEven = true;
+        _holdCq = true;
+        _manualTxOverride = false;
+        if (!string.IsNullOrWhiteSpace(logCall))
+        {
+            DxCall = logCall;
+            SetTools($"{logCall} sent 73 — QSO complete.");
+        }
+        else if (!string.IsNullOrWhiteSpace(hit.DxCall))
+        {
+            DxCall = hit.DxCall;
+            if (!string.IsNullOrWhiteSpace(hit.DxGrid))
+                DxGrid = hit.DxGrid;
+        }
+
+        var streams = _fox.BuildStreams(_settings, _settings.TxHz, _settings.FoxStreamCount, BuildCqMessage());
+        if (streams.Count > 0)
+            FreeText = string.Join(" | ", streams.Select(s => s.Message));
+        SetPhase(_fox.ActiveCount > 0 ? "Fox" : "CallingCq");
+        ApplyArmButtons();
+        if (string.IsNullOrWhiteSpace(logCall))
+        {
+            SetTools(_fox.ActiveCount > 0
+                ? $"Fox pile-up {_fox.ActiveCount} → {FreeText}"
+                : $"Fox CQ → {FreeText}");
+        }
+        return true;
+    }
+
+    async Task TransmitFoxAsync()
+    {
+        if (_transmitting || _tuning || !_settings.EnableTx) return;
+        _timing.Tick(DateTime.UtcNow);
+        if (_settings.TxEven != _timing.IsEvenSlot) return;
+
+        SetTxHz(DxExpedition.ClampFoxTxHz(_settings.TxHz));
+        var streams = _fox.BuildStreams(_settings, _settings.TxHz, _settings.FoxStreamCount, BuildCqMessage());
+        if (streams.Count == 0)
+        {
+            SetTools("Fox TX skipped — nothing to send.");
+            return;
+        }
+
+        double remaining = Math.Max(0, _timing.SlotSeconds - _timing.SecondsIntoSlot - 0.05);
+        if (remaining < 1.0)
+        {
+            SetTools("TX skipped — too late in this period (armed for the next one).");
+            return;
+        }
+
+        string summary = string.Join(" | ", streams.Select(s => s.Message));
+        FreeText = summary;
+        int gen = ++_txGen;
+        _transmitting = true;
+        SetPhase("TX");
+        int startSlot = _timing.SlotIndex;
+        try
+        {
+            string? encoder = Ft8CodePaths.FindFt8Code();
+            float drive = (float)Math.Clamp(_settings.TxDrivePercent / 100.0, 0, 1);
+            float[] audio = await Task.Run(
+                () => Ft8ToneGenerator.Mix(streams, 12.64, drive01: 1.0, mode: "FT8", codeExeHint: encoder));
+            if (gen != _txGen || !_settings.EnableTx) return;
+
+            _fox.RecordTransmitted(streams);
+            _playback.PlayMono(audio, AudioCaptureService.SampleRate, _settings.OutputDeviceName, drive);
+            await Task.Delay(80);
+            if (gen != _txGen) return;
+            if (!_playback.IsPlaying)
+                throw new InvalidOperationException("TX audio did not start. Check the output device under Settings, Audio.");
+
+            string catNote = await KeyRadioAsync();
+            if (gen != _txGen)
+            {
+                _playback.Stop();
+                try { await _cat.SetPttAsync(false, true); } catch { /* Halt already ran */ }
+                return;
+            }
+
+            string hzList = string.Join("/", streams.Select(s => s.Hz));
+            SetTools($"Fox TX: {summary} @ {hzList} Hz → {_playback.DeviceName}.{catNote}");
+            var end = DateTime.UtcNow.AddSeconds(12.64 + 0.15);
+            while (_transmitting && gen == _txGen && DateTime.UtcNow < end)
+            {
+                _timing.Tick(DateTime.UtcNow);
+                if (_timing.SlotIndex != startSlot) break;
+                await Task.Delay(40);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (gen == _txGen)
+                SetTools("Fox TX failed: " + ex.Message);
+        }
+        finally
+        {
+            if (gen == _txGen)
+                await StopTxAsync(null);
+        }
     }
 
     public void IgnoreContinentChanged(string code, bool blocked)
@@ -1016,6 +1300,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         string msg = Ft8MessageBuilder.Build(macro.Template, _settings, _dxCall, _report);
         bool isCq = (macro.Kind is TxMacroKind.Cq or TxMacroKind.Custom) &&
                     msg.StartsWith("CQ ", StringComparison.OrdinalIgnoreCase);
+        if (isCq && DxExpedition.IsHound(_settings))
+        {
+            SetTools("Hound mode — call the Fox, do not call CQ.");
+            return;
+        }
+
+        if (isCq && DxExpedition.IsFox(_settings))
+        {
+            TxEven = true;
+            SetTxHz(DxExpedition.ClampFoxTxHz(_settings.TxHz));
+        }
+
         if (isCq)
         {
             _settings.CqTemplate = string.IsNullOrWhiteSpace(macro.Template)
@@ -1158,7 +1454,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (!_settings.EnableTx || _transmitting || _tuning || IsWspr()) return false;
         _timing.Tick(DateTime.UtcNow);
         if (_settings.TxEven != _timing.IsEvenSlot) return false;
-        _ = TransmitArmedAsync();
+        if (DxExpedition.IsFox(_settings))
+            _ = TransmitFoxAsync();
+        else
+            _ = TransmitArmedAsync();
         return true;
     }
 
@@ -1174,6 +1473,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (message.Length == 0)
         {
             SetTools("TX armed, but the message is empty.");
+            return;
+        }
+
+        if (DxExpedition.IsHound(_settings) && message.StartsWith("CQ ", StringComparison.OrdinalIgnoreCase))
+        {
+            SetTools("Hound mode — call the Fox, do not call CQ.");
             return;
         }
 
@@ -1195,7 +1500,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             string? encoder = ft4
                 ? Ft8CodePaths.FindFt4Code() ?? Ft8CodePaths.FindFt8Code()
                 : Ft8CodePaths.FindFt8Code();
-            int hz = Math.Clamp(_settings.TxHz, 200, 3000);
+            int hz = Math.Clamp(_settings.TxHz, 200, 4000);
             float drive = (float)Math.Clamp(_settings.TxDrivePercent / 100.0, 0, 1);
             float[] audio = await Task.Run(
                 () => Ft8ToneGenerator.Generate(message, hz, seconds, drive01: 1.0, mode: _settings.Mode, codeExeHint: encoder));
@@ -1223,6 +1528,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 if (_timing.SlotIndex != startSlot) break;
                 await Task.Delay(40);
             }
+
+            if (gen == _txGen &&
+                DxExpedition.IsHound(_settings) &&
+                _seq.Phase == QsoPhase.SendingSeventyThree &&
+                message.EndsWith(" 73", StringComparison.OrdinalIgnoreCase))
+                RestoreHoundCallFrequency();
         }
         catch (Exception ex)
         {
@@ -1337,7 +1648,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 }
 
                 AddHits(hits);
-                bool replied = _settings.AutoSequence && ReplyToCalls(hits);
+                bool replied;
+                if (DxExpedition.IsFox(_settings))
+                {
+                    replied = false;
+                    foreach (DecodeHit hit in hits)
+                    {
+                        if (TryFoxObserve(hit))
+                            replied = true;
+                    }
+                }
+                else
+                {
+                    replied = _settings.AutoSequence && ReplyToCalls(hits);
+                }
                 if (!replied)
                 {
                     string hidden = blocked > 0 ? $" · {blocked} blocked" : "";
@@ -1447,6 +1771,27 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _holdCq = false;
         _manualTxOverride = false;
 
+        if (DxExpedition.IsFox(_settings))
+        {
+            if (TryFoxObserve(hit))
+            {
+                if (!TryStartTxNow())
+                    SetTools($"Fox pile-up → {FreeText}");
+            }
+            else
+            {
+                SetTools("Fox mode answers stations that call you.");
+            }
+            return;
+        }
+
+        if (DxExpedition.IsHound(_settings))
+        {
+            RememberHoundCallFrequency();
+            if (_settings.HoundTxFrequencyControl)
+                SetTxHz(_houndCallHz);
+        }
+
         string report = FormatSnr(hit.SnrDb);
         bool continuing = _seq.DxCall.Equals(DxCall, StringComparison.OrdinalIgnoreCase) && IsMidQso();
         if (continuing)
@@ -1465,6 +1810,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Report = report;
         _seq.Report = report;
         TxEven = !SlotTiming.IsEvenPeriodAt(hit.Utc, SlotSeconds());
+        ApplyHoundFrequencies(hit);
         ApplySeq(hit, $"Answer {DxCall} → {_seq.NextTxMessage(_settings)}");
         if (!TryStartTxNow())
             SetTools($"TX armed → {DxCall} ({TxPeriod()})  {FreeText}");
@@ -1485,6 +1831,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (!_seq.TryAdvanceFromDecode(hit.Message, _settings))
                 return false;
             TxEven = !SlotTiming.IsEvenPeriodAt(hit.Utc, SlotSeconds());
+            ApplyHoundFrequencies(hit);
             ApplySeq(hit, $"CQ answered by {_seq.DxCall} → {_seq.NextTxMessage(_settings)}");
             return true;
         }
@@ -1515,6 +1862,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             }
 
             TxEven = !SlotTiming.IsEvenPeriodAt(hit.Utc, SlotSeconds());
+            ApplyHoundFrequencies(hit);
             ApplySeq(hit, $"{_seq.DxCall} → {_seq.Phase}: {_seq.NextTxMessage(_settings)}");
             return true;
         }
@@ -1526,6 +1874,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (string.IsNullOrWhiteSpace(_seq.DxCall))
                 return false;
             TxEven = !SlotTiming.IsEvenPeriodAt(hit.Utc, SlotSeconds());
+            ApplyHoundFrequencies(hit);
             ApplySeq(hit, $"Auto-reply {_seq.DxCall} → {_seq.NextTxMessage(_settings)}");
             return true;
         }

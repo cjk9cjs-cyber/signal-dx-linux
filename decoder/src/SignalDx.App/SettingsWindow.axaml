@@ -262,6 +262,27 @@
         </ScrollViewer>
       </TabItem>
 
+      <TabItem Header="DX Expedition">
+        <ScrollViewer>
+          <Border Margin="12" Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">
+            <StackPanel Spacing="10">
+              <TextBlock Text="FT8 DXpedition" FontWeight="SemiBold" Foreground="#8EA0B8"/>
+              <Grid ColumnDefinitions="110,140">
+                <TextBlock Text="Mode" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                <ComboBox x:Name="DxExpeditionBox" Grid.Column="1"/>
+              </Grid>
+              <CheckBox x:Name="HoundFreqBox" Content="Hound TX frequency control" Foreground="#C5D0DE"/>
+              <Grid ColumnDefinitions="110,60">
+                <TextBlock Text="Fox streams" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+                <TextBox x:Name="FoxStreamsBox" Grid.Column="1"/>
+              </Grid>
+              <TextBlock Foreground="#8EA0B8" TextWrapping="Wrap"
+                         Text="Hound and Fox are FT8 only and stay exclusive. The main-console Hound / Fox buttons use the same red-ON language as Enable TX. Hound calls the Fox at 1000–4000 Hz, sends R+report on the Fox frequency, then 73 on the original calling frequency. Fox transmits 300–900 Hz on even periods and can mix up to five streams 60 Hz apart, plus CQ. SuperFox, Wait and Call, and OTP verify are not in this first cut."/>
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+      </TabItem>
+
       <TabItem Header="Display">
         <ScrollViewer>
           <Border Margin="12" Padding="12" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1">

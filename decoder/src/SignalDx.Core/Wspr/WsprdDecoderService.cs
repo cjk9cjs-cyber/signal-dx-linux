@@ -178,8 +178,7 @@ public sealed class WsprdDecoderService : IDisposable
             return null;
 
         int hz = (int)Math.Round((freqMhz - station.DialMhz) * 1_000_000.0);
-        string? country = CallsignCountry.FromCall(call);
-        string? state = UsState.Resolve(country, grid, call);
+        var (country, state) = StationLocation.FromCallAndGrid(call, grid);
         double? miles = Maidenhead.DistanceMiles(station.MyGrid, grid);
 
         return new DecodeHit

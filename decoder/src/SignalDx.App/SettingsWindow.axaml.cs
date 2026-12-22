@@ -116,6 +116,14 @@ public partial class SettingsWindow : Window
         JtdxBox.Text = _settings.JtdxJt9Path;
         DepthBox.Text = _settings.JtdxDecodeDepth.ToString();
         IgnoreOwn.IsChecked = _settings.IgnoreOwnSignal;
+        DxExpeditionBox.Items.Clear();
+        DxExpeditionBox.Items.Add(DxExpedition.None);
+        DxExpeditionBox.Items.Add(DxExpedition.Hound);
+        DxExpeditionBox.Items.Add(DxExpedition.Fox);
+        DxExpeditionBox.SelectedItem = DxExpedition.Normalize(_settings.DxExpeditionMode);
+        HoundFreqBox.IsChecked = _settings.HoundTxFrequencyControl;
+        FoxStreamsBox.Text = DxExpedition.ClampFoxStreams(
+            _settings.FoxStreamCount <= 0 ? DxExpedition.MaxFoxStreams : _settings.FoxStreamCount).ToString();
         DecoderStatus.Text = string.IsNullOrWhiteSpace(_settings.JtdxJt9Path)
             ? "Using the bundled Tools/JTDX/jtdxjt9."
             : _settings.JtdxJt9Path;
@@ -164,7 +172,7 @@ public partial class SettingsWindow : Window
     static string VersionLabel()
     {
         var info = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        if (string.IsNullOrWhiteSpace(info)) return "3.2.1-linux";
+        if (string.IsNullOrWhiteSpace(info)) return "3.3.0-linux";
         int plus = info.IndexOf('+');
         return plus > 0 ? info[..plus] : info;
     }
@@ -339,6 +347,9 @@ public partial class SettingsWindow : Window
         _settings.JtdxJt9Path = (JtdxBox.Text ?? "").Trim();
         _settings.JtdxDecodeDepth = ReadInt(DepthBox.Text, _settings.JtdxDecodeDepth, 1, 3);
         _settings.IgnoreOwnSignal = IgnoreOwn.IsChecked == true;
+        _settings.DxExpeditionMode = DxExpedition.Normalize(DxExpeditionBox.SelectedItem as string);
+        _settings.HoundTxFrequencyControl = HoundFreqBox.IsChecked == true;
+        _settings.FoxStreamCount = DxExpedition.ClampFoxStreams(ReadInt(FoxStreamsBox.Text, _settings.FoxStreamCount, 1, 5));
 
         _settings.WaterfallPalette = PaletteBox.SelectedItem as string ?? "Classic";
         _settings.LockTxToRx = LockTxBox.IsChecked == true;

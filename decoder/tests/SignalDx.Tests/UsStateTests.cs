@@ -30,6 +30,42 @@ public class UsStateTests
     }
 
     [Fact]
+    public void Resolve_Kh6PrefixUsesFloridaGridFromCall3()
+    {
+        // CALL3 has KH6M at EL96FG (SW Florida). Prefix alone would say Hawaii.
+        Assert.Equal("EL96FG", CallGridDatabase.Lookup("KH6M"));
+        Assert.Equal("FL", UsState.FromGrid("EL96FG"));
+        Assert.Equal("FL", UsState.Resolve("Hawaii", null, "KH6M"));
+        Assert.Equal("FL", UsState.Resolve("Hawaii", "EL96", "KH6M"));
+
+        var loc = StationLocation.FromCallAndGrid("KH6M", null);
+        Assert.Equal("USA", loc.Country);
+        Assert.Equal("FL", loc.State);
+    }
+
+    [Fact]
+    public void Resolve_HawaiiPrefixWithoutGridStaysHawaii()
+    {
+        Assert.Null(CallGridDatabase.Lookup("KH6ZZZZ"));
+        Assert.Equal("HI", UsState.Resolve("Hawaii", null, "KH6ZZZZ"));
+
+        var loc = StationLocation.FromCallAndGrid("KH6ZZZZ", null);
+        Assert.Equal("Hawaii", loc.Country);
+        Assert.Equal("HI", loc.State);
+    }
+
+    [Fact]
+    public void Resolve_HawaiiGridStaysHawaii()
+    {
+        Assert.Equal("HI", UsState.FromGrid("BL11"));
+        Assert.Equal("HI", UsState.Resolve("Hawaii", "BL11", "KH6ZZZZ"));
+
+        var loc = StationLocation.FromCallAndGrid("KH6ZZZZ", "BL11");
+        Assert.Equal("Hawaii", loc.Country);
+        Assert.Equal("HI", loc.State);
+    }
+
+    [Fact]
     public void FromGrid_InvalidReturnsNull()
     {
         Assert.Null(UsState.FromGrid(""));

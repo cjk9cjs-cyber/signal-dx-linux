@@ -14,6 +14,12 @@ public sealed class StationSettings
     public string MyCall { get; set; } = "W1ABC";
     public string MyGrid { get; set; } = "FN42";
     public string Mode { get; set; } = "FT8";
+    /// <summary>FT8 DXpedition role: None, Hound (working a Fox), or Fox (running the pile-up).</summary>
+    public string DxExpeditionMode { get; set; } = "None";
+    /// <summary>Hound: keep TX at/above 1000 Hz when calling, and QSY to the Fox for R+report.</summary>
+    public bool HoundTxFrequencyControl { get; set; } = true;
+    /// <summary>Fox: simultaneous FT8 streams (1–5), spaced 60 Hz starting at Tx Hz.</summary>
+    public int FoxStreamCount { get; set; } = 5;
     public string Band { get; set; } = "20m";
     public double DialMhz { get; set; } = 14.074;
     public int TxHz { get; set; } = 1500;

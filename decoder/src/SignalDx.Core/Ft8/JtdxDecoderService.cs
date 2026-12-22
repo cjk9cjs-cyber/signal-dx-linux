@@ -251,8 +251,7 @@ public sealed class JtdxDecoderService : IDisposable
         string firstCall = Ft8MessageBuilder.UnwrapHashed(message.Split(' ', 2)[0]) ?? "";
         bool isToMe = !string.IsNullOrEmpty(my) &&
                       firstCall.Equals(my, StringComparison.OrdinalIgnoreCase);
-        string? country = CallsignCountry.FromCall(dxCall);
-        string? state = UsState.Resolve(country, dxGrid, dxCall);
+        var (country, state) = StationLocation.FromCallAndGrid(dxCall, dxGrid);
         double? miles = Maidenhead.DistanceMiles(station.MyGrid, dxGrid);
 
         return new DecodeHit

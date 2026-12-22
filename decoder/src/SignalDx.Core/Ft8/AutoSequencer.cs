@@ -204,7 +204,10 @@ public sealed class AutoSequencer
                     Phase = QsoPhase.Sent73;
                     break;
                 case Ft8QsoToken.Rr73:
-                    Phase = QsoPhase.Complete;
+                    // Hound: Fox RR73 means we still send 73 on our calling frequency.
+                    Phase = DxExpedition.IsHound(station)
+                        ? QsoPhase.SendingSeventyThree
+                        : QsoPhase.Complete;
                     break;
                 case Ft8QsoToken.SeventyThree:
                     // They sent 73 — next TX is RR73 (Tx4).
@@ -326,7 +329,9 @@ public sealed class AutoSequencer
                     Phase = QsoPhase.Sent73; // Tx4 RR73
                     return true;
                 case Ft8QsoToken.Rr73:
-                    Phase = QsoPhase.Complete;
+                    Phase = DxExpedition.IsHound(station)
+                        ? QsoPhase.SendingSeventyThree
+                        : QsoPhase.Complete;
                     return true;
                 case Ft8QsoToken.Grid:
                     DxGrid = last.ToUpperInvariant();
@@ -353,7 +358,9 @@ public sealed class AutoSequencer
                     Phase = QsoPhase.Sent73;
                     return true;
                 case Ft8QsoToken.Rr73:
-                    Phase = QsoPhase.Complete;
+                    Phase = DxExpedition.IsHound(station)
+                        ? QsoPhase.SendingSeventyThree
+                        : QsoPhase.Complete;
                     return true;
                 case Ft8QsoToken.Report:
                     // They sent a bare report instead of R+report — roger it.
@@ -375,7 +382,9 @@ public sealed class AutoSequencer
             }
             if (token is Ft8QsoToken.Rr73)
             {
-                Phase = QsoPhase.Complete;
+                Phase = DxExpedition.IsHound(station)
+                    ? QsoPhase.SendingSeventyThree
+                    : QsoPhase.Complete;
                 return true;
             }
             if (token is Ft8QsoToken.Rrr or Ft8QsoToken.RogerReport)

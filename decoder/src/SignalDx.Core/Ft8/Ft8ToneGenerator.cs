@@ -66,6 +66,49 @@ public static class Ft8ToneGenerator
     }
 
     /// <summary>
+    /// Mix several FT8 messages at spaced audio frequencies (Fox multi-stream).
+    /// Peak is scaled by 1/sqrt(N) so the sum stays near a single-stream level.
+    /// </summary>
+    public static float[] Mix(
+        IReadOnlyList<(string Message, int Hz)> streams,
+        double seconds = 12.64,
+        double drive01 = 1.0,
+        string mode = "FT8",
+        string? codeExeHint = null)
+    {
+        if (streams is null || streams.Count == 0)
+            throw new ArgumentException("No Fox streams to mix.", nameof(streams));
+        if (streams.Count == 1)
+            return Generate(streams[0].Message, streams[0].Hz, seconds, drive01, mode, codeExeHint);
+
+        float[]? acc = null;
+        double scale = 1.0 / Math.Sqrt(streams.Count);
+        foreach (var stream in streams)
+        {
+            float[] part = Generate(stream.Message, stream.Hz, seconds, drive01: 1.0, mode, codeExeHint);
+            acc ??= new float[part.Length];
+            int n = Math.Min(acc.Length, part.Length);
+            for (int i = 0; i < n; i++)
+                acc[i] += (float)(part[i] * scale);
+        }
+
+        float peak = 0;
+        for (int i = 0; i < acc!.Length; i++)
+        {
+            float a = Math.Abs(acc[i]);
+            if (a > peak) peak = a;
+        }
+        float clip = peak > 0.98f ? 0.98f / peak : 1f;
+        float gain = (float)Math.Clamp(drive01, 0, 1) * clip;
+        if (Math.Abs(gain - 1f) > 0.0001f)
+        {
+            for (int i = 0; i < acc.Length; i++)
+                acc[i] *= gain;
+        }
+        return acc;
+    }
+
+    /// <summary>
     /// Continuous single-tone carrier for SWR / ALC tune-up (not a valid FT8 message).
     /// </summary>
     public static float[] GenerateConstantTone(

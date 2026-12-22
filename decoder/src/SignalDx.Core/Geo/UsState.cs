@@ -118,24 +118,40 @@ public static class UsState
         return nearest;
     }
 
+    static readonly HashSet<string> UsPrefixCountries = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "USA", "United States", "Alaska", "Hawaii", "Puerto Rico", "USVI",
+        "Guam", "Mariana", "Am Samoa", "Navassa", "Desecheo", "Baker",
+        "Johnston", "Midway", "Palmyra", "Wake", "Guantanamo"
+    };
+
+    public static bool IsUsPrefixCountry(string? country) =>
+        !string.IsNullOrWhiteSpace(country) && UsPrefixCountries.Contains(country.Trim());
+
     public static string? Resolve(string? country, string? grid, string? callsign = null)
     {
-        // Territories / states already labeled as Country from prefix.
+        bool usEntity = country is null || IsUsPrefixCountry(country);
+
+        // Prefer CALL3 / decoded grid over a US or territory prefix. KH6M with
+        // EL96FG is Florida even though the KH6 prefix is Hawaii.
+        if (usEntity)
+        {
+            string? fromGrid = FromGrid(CallGridDatabase.PreferredGrid(callsign, grid));
+            if (fromGrid is not null)
+                return fromGrid;
+        }
+
+        // No usable US grid: fall back to the territory labeled by the prefix.
         if (country is "Alaska") return "AK";
         if (country is "Hawaii") return "HI";
         if (country is "Puerto Rico") return "PR";
         if (country is "USVI") return "VI";
         if (country is "Guam" or "Mariana") return "GU";
 
-        if (country is not ("USA" or "United States"))
-        {
-            // Still try grid for US mainland if prefix missed (rare).
-            if (country is not null) return null;
-        }
+        if (country is not ("USA" or "United States" or null))
+            return null;
 
-        // Only real 2-letter states from grid / territory — never call-district
-        // nicknames like "SCEN" / "NE" (those are not states).
-        return FromGrid(CallGridDatabase.PreferredGrid(callsign, grid));
+        return null;
     }
 
     static bool Contains(Part part, double lat, double lon)

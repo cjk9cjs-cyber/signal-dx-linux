@@ -106,6 +106,10 @@
                   ToolTip.Tip="Red = tune tone ON. Blue = OFF. Continuous tone at Tx Hz for SWR/ALC — max 60s; click again or Halt to stop"/>
           <Button x:Name="AutoReplyButton" Classes="arm" Content="Auto reply" MinWidth="110" Margin="8,0,0,0" Click="OnAutoReplyClick"
                   ToolTip.Tip="Red = Auto reply ON (macros auto-advance). Blue = OFF (you pick macros yourself)."/>
+          <Button x:Name="HoundButton" Classes="arm" Content="Hound" MinWidth="78" Margin="8,0,0,0" Click="OnHoundClick"
+                  ToolTip.Tip="Hound: work a Fox DXpedition. Call at 1000+ Hz, R+report on the Fox frequency, then 73. Red = ON."/>
+          <Button x:Name="FoxButton" Classes="arm" Content="Fox" MinWidth="68" Margin="4,0,0,0" Click="OnFoxClick"
+                  ToolTip.Tip="Fox: run the DXpedition. TX 300–900 Hz, up to 5 streams. Red = ON."/>
           <CheckBox Content="TX even" IsChecked="{Binding TxEven}" Margin="12,0,0,0" Foreground="#C5D0DE"/>
           <CheckBox Content="Lock Tx=Rx" IsChecked="{Binding LockTxToRx}" Margin="12,0,0,0" Foreground="#C5D0DE"/>
           <TextBlock Text="Rx" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,6,0"/>
