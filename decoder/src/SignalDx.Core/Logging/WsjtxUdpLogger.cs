@@ -34,16 +34,69 @@ public sealed class WsjtxUdpLogger : IDisposable
     public const uint Schema = 3;
     public const string Id = "SignalDX";
 
-    readonly UdpClient _udp = new();
+    readonly UdpClient _udp;
+    readonly CancellationTokenSource? _cts;
+    readonly bool _loopbackRepliesOnly;
     IPEndPoint _endpoint;
 
+    public event Action<WsjtxReply>? ReplyReceived;
+
     public WsjtxUdpLogger(string host, int port)
+        : this(host, port, acceptReplies: false, replyBindHost: "127.0.0.1")
     {
-        _endpoint = new IPEndPoint(IPAddress.Parse(host), port);
     }
 
-    public void UpdateEndpoint(string host, int port) =>
-        _endpoint = new IPEndPoint(IPAddress.Parse(host), port);
+    /// <summary>
+    /// Sends WSJT-X UDP to <paramref name="host"/>:<paramref name="port"/>.
+    /// When <paramref name="acceptReplies"/> is set, GridTracker Reply packets are
+    /// received on this same socket, which is where GridTracker sends them.
+    /// </summary>
+    public WsjtxUdpLogger(string host, int port, bool acceptReplies, string replyBindHost)
+    {
+        _endpoint = new IPEndPoint(WsjtxUdpEndpoint.Resolve(host), port);
+        _udp = new UdpClient(AddressFamily.InterNetwork);
+        _udp.Client.Bind(new IPEndPoint(IPAddress.Any, 0));
+        ApplyMulticast(_endpoint.Address);
+        _loopbackRepliesOnly = IPAddress.IsLoopback(WsjtxUdpEndpoint.ResolveBind(replyBindHost));
+        if (acceptReplies)
+        {
+            _cts = new CancellationTokenSource();
+            _ = ReceiveLoopAsync(_cts.Token);
+        }
+    }
+
+    public void UpdateEndpoint(string host, int port)
+    {
+        _endpoint = new IPEndPoint(WsjtxUdpEndpoint.Resolve(host), port);
+        ApplyMulticast(_endpoint.Address);
+    }
+
+    void ApplyMulticast(IPAddress address)
+    {
+        if (!WsjtxUdpEndpoint.IsMulticast(address))
+            return;
+        _udp.MulticastLoopback = true;
+        _udp.Ttl = 1;
+    }
+
+    async Task ReceiveLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                var packet = await _udp.ReceiveAsync(ct).ConfigureAwait(false);
+                if (_loopbackRepliesOnly && !IPAddress.IsLoopback(packet.RemoteEndPoint.Address))
+                    continue;
+                var reply = WsjtxUdpReceiver.TryParseReply(packet.Buffer);
+                if (reply is not null)
+                    ReplyReceived?.Invoke(reply);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+        catch (SocketException) { }
+    }
 
     public void SendHeartbeat()
     {
@@ -229,5 +282,10 @@ public sealed class WsjtxUdpLogger : IDisposable
         return day + (153 * m + 2) / 5 + 365L * y + y / 4 - y / 100 + y / 400 - 32045;
     }
 
-    public void Dispose() => _udp.Dispose();
+    public void Dispose()
+    {
+        try { _cts?.Cancel(); } catch { /* ignore */ }
+        _udp.Dispose();
+        _cts?.Dispose();
+    }
 }

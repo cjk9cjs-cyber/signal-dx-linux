@@ -42,7 +42,7 @@ public sealed class QrzLookupClient
             return (true, cached, "cached");
 
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
-            return (false, null, "QRZ username/password missing (Settings → Logbooks)");
+            return (false, null, "QRZ username/password missing (Settings → External Connections)");
 
         try
         {

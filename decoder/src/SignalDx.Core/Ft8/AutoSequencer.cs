@@ -414,6 +414,13 @@ public sealed class AutoSequencer
     }
 
     /// <summary>
+    /// After we have already sent 73 or RR73, their reply ends the QSO.
+    /// A second farewell must not be transmitted.
+    /// </summary>
+    public static bool FarewellAlreadySent(QsoPhase phase, bool signedOff) =>
+        signedOff || phase == QsoPhase.Complete;
+
+    /// <summary>
     /// Classify the QSO payload token from a full FT8 message.
     /// Handles <c>R-03</c>, <c>R+03</c>, and split <c>R -03</c> forms; ignores trailing junk.
     /// </summary>

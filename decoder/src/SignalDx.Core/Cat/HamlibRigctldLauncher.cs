@@ -65,6 +65,9 @@ public sealed class HamlibRigctldLauncher
                     : err.Trim());
             }
 
+            // Drain pipes so a long-running rigctld cannot stall when the buffers fill.
+            _process.BeginOutputReadLine();
+            _process.BeginErrorReadLine();
             return (true, $"rigctld started (pid {_process.Id}): {args}");
         }
         catch (Exception ex)
@@ -75,18 +78,23 @@ public sealed class HamlibRigctldLauncher
 
     public void Stop()
     {
-        if (_process is null) return;
+        Process? proc = _process;
+        _process = null;
+        if (proc is null) return;
         try
         {
-            if (!_process.HasExited)
+            if (!proc.HasExited)
             {
-                _process.Kill(entireProcessTree: true);
-                _process.WaitForExit(2000);
+                proc.Kill(entireProcessTree: true);
+                if (!proc.WaitForExit(2000) && !proc.HasExited)
+                {
+                    proc.Kill(entireProcessTree: true);
+                    proc.WaitForExit(1000);
+                }
             }
         }
         catch { /* ignore */ }
-        try { _process.Dispose(); } catch { /* ignore */ }
-        _process = null;
+        try { proc.Dispose(); } catch { /* ignore */ }
     }
 
     /// <summary>Hamlib -C dtr_state / rts_state. Low is OFF, High is ON.</summary>

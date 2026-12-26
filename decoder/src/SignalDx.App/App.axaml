@@ -2,6 +2,18 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="SignalDx.App"
              RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <SolidColorBrush x:Key="BgBrush" Color="#0B1220"/>
+    <SolidColorBrush x:Key="PanelBrush" Color="#121A2B"/>
+    <SolidColorBrush x:Key="FieldBrush" Color="#0E1626"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#1C2940"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#C5D0DE"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#8EA0B8"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#3FC0E0"/>
+    <SolidColorBrush x:Key="CqBrush" Color="#F2C14E"/>
+    <SolidColorBrush x:Key="GoodBrush" Color="#7DFFB3"/>
+    <SolidColorBrush x:Key="BrightTextBrush" Color="#E7EEF6"/>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
   </Application.Styles>

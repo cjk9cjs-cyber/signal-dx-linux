@@ -13,6 +13,7 @@ public sealed class ExternalLogRouter : IDisposable
     WsjtxUdpLogger? _companion;
     WsjtxUdpReceiver? _replyRx;
     int _replyPort;
+    string _replyHost = "";
 
     public event Action<string>? StatusChanged;
     public event Action<WsjtxReply>? ReplyReceived;
@@ -35,14 +36,30 @@ public sealed class ExternalLogRouter : IDisposable
         if (!settings.UdpLogEnabled) return;
         try
         {
-            _udp = new WsjtxUdpLogger(settings.UdpLogHost, settings.UdpLogPort);
+            _udp = new WsjtxUdpLogger(
+                settings.UdpLogHost,
+                settings.UdpLogPort,
+                settings.UdpReplyEnabled,
+                settings.UdpReplyHost);
+            if (settings.UdpReplyEnabled)
+                _udp.ReplyReceived += r => ReplyReceived?.Invoke(r);
             _udp.SendHeartbeat();
             StatusChanged?.Invoke($"UDP log → {settings.UdpLogHost}:{settings.UdpLogPort}");
             if (settings.UdpCompanionEnabled)
             {
-                _companion = new WsjtxUdpLogger("127.0.0.1", settings.UdpCompanionPort);
+                string companionHost = string.IsNullOrWhiteSpace(settings.UdpCompanionHost)
+                    ? "127.0.0.1"
+                    : settings.UdpCompanionHost;
+                // GridTracker replies to the socket that sent the decode, not to the Reply port.
+                _companion = new WsjtxUdpLogger(
+                    companionHost,
+                    settings.UdpCompanionPort,
+                    settings.UdpReplyEnabled,
+                    settings.UdpReplyHost);
+                if (settings.UdpReplyEnabled)
+                    _companion.ReplyReceived += r => ReplyReceived?.Invoke(r);
                 _companion.SendHeartbeat();
-                StatusChanged?.Invoke($"UDP companion → 127.0.0.1:{settings.UdpCompanionPort}");
+                StatusChanged?.Invoke($"UDP companion → {companionHost}:{settings.UdpCompanionPort}");
             }
         }
         catch (Exception ex)
@@ -59,21 +76,25 @@ public sealed class ExternalLogRouter : IDisposable
             _replyRx?.Dispose();
             _replyRx = null;
             _replyPort = 0;
+            _replyHost = "";
             return;
         }
-        if (_replyRx is not null && _replyPort == settings.UdpReplyPort)
+        string replyHost = string.IsNullOrWhiteSpace(settings.UdpReplyHost) ? "127.0.0.1" : settings.UdpReplyHost.Trim();
+        if (_replyRx is not null && _replyPort == settings.UdpReplyPort
+            && string.Equals(_replyHost, replyHost, StringComparison.OrdinalIgnoreCase))
             return;
 
         _replyRx?.Dispose();
         _replyRx = null;
         try
         {
-            var rx = new WsjtxUdpReceiver(settings.UdpReplyPort);
+            var rx = new WsjtxUdpReceiver(replyHost, settings.UdpReplyPort);
             rx.ReplyReceived += r => ReplyReceived?.Invoke(r);
             rx.Faulted += s => StatusChanged?.Invoke($"UDP reply listener stopped: {s}");
             _replyRx = rx;
             _replyPort = settings.UdpReplyPort;
-            StatusChanged?.Invoke($"UDP replies ← 127.0.0.1:{settings.UdpReplyPort}");
+            _replyHost = replyHost;
+            StatusChanged?.Invoke($"UDP replies ← {replyHost}:{settings.UdpReplyPort}");
         }
         catch (Exception ex)
         {
@@ -174,9 +195,9 @@ public sealed class ExternalLogRouter : IDisposable
         if (settings.ClubLogEnabled)
         {
             var (ok, msg) = await _clubLog.UploadAsync(
-                qso, settings.ClubLogEmail, settings.MyCall, settings.ClubLogPassword, ct)
+                qso, settings.MyCall, settings.ClubLogApiToken, ct)
                 .ConfigureAwait(false);
-            notes.Add(ok ? "ClubLog" : msg);
+            notes.Add(ok ? msg : msg);
         }
 
         if (settings.QrzEnabled)

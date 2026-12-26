@@ -104,15 +104,19 @@ public sealed class StationSettings
 
     // External logging
     public bool UdpLogEnabled { get; set; } = true;
+    /// <summary>Where Signal DX sends WSJT-X UDP. GridTracker Receive UDP must use this IP and port.</summary>
     public string UdpLogHost { get; set; } = "127.0.0.1";
     public int UdpLogPort { get; set; } = 2237;
-    /// <summary>Also send WSJT-X Status and Decode packets so companion apps (JTAlert-style) can follow the band.</summary>
+    /// <summary>Also send WSJT-X Status and Decode packets so companion apps (GridTracker, JTAlert) can follow the band.</summary>
     public bool UdpStatusDecodeEnabled { get; set; } = true;
-    /// <summary>Accept WSJT-X Reply packets (double-click from a companion app) on loopback at this port.</summary>
+    /// <summary>Accept WSJT-X Reply packets from GridTracker and other companion apps.</summary>
     public bool UdpReplyEnabled { get; set; } = true;
+    /// <summary>Bind address for the extra Reply listen port. 127.0.0.1 accepts this PC only; 0.0.0.0 accepts the LAN.</summary>
+    public string UdpReplyHost { get; set; } = "127.0.0.1";
     public int UdpReplyPort { get; set; } = 2238;
-    /// <summary>Also send Heartbeat, Status and Decode packets to a companion app on loopback, leaving the logger port unchanged.</summary>
+    /// <summary>Also send Heartbeat, Status and Decode packets to a companion app, leaving the logger port unchanged.</summary>
     public bool UdpCompanionEnabled { get; set; }
+    public string UdpCompanionHost { get; set; } = "127.0.0.1";
     public int UdpCompanionPort { get; set; } = 2237;
     public bool AdifAppendEnabled { get; set; } = true;
     public string AdifPath { get; set; } = "";
@@ -125,7 +129,7 @@ public sealed class StationSettings
     public string ClubLogApiToken { get; set; } = "";
     public bool QrzEnabled { get; set; }
     public string QrzApiKey { get; set; } = "";
-    /// <summary>QRZ.com account for XML callsign lookup (Logbooks tab).</summary>
+    /// <summary>QRZ.com account for XML callsign lookup (External Connections tab).</summary>
     public string QrzUsername { get; set; } = "";
     public string QrzPassword { get; set; } = "";
     /// <summary>Sign each logged QSO with TrustedQSL and upload it to ARRL Logbook of the World.</summary>
@@ -206,4 +210,7 @@ public sealed class StationSettings
 
     /// <summary>CQ hold template (e.g. CQ {mycall} {mygrid} or CQ DX {mycall} {mygrid}).</summary>
     public string CqTemplate { get; set; } = "CQ {mycall} {mygrid}";
+
+    /// <summary>Console chrome: Dark (default) or Light.</summary>
+    public string UiTheme { get; set; } = "Dark";
 }

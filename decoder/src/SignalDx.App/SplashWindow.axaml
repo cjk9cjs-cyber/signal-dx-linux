@@ -1,0 +1,33 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SignalDx.SplashWindow"
+        Title="Signal DX Digi Decoder"
+        Width="460" Height="300"
+        SystemDecorations="None"
+        CanResize="False"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BgBrush}"
+        BorderBrush="{DynamicResource BorderBrush}"
+        BorderThickness="1">
+  <Grid Margin="28" RowDefinitions="*,Auto">
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+      <Image x:Name="LogoImage" Width="96" Height="96" HorizontalAlignment="Center" Stretch="Uniform"/>
+      <TextBlock Text="SIGNAL DX" FontSize="26" FontWeight="Bold"
+                 Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+      <TextBlock Text="Digi Decoder" FontSize="13"
+                 Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center"/>
+      <TextBlock Text="By K9CJS" FontSize="12"
+                 Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+    </StackPanel>
+    <StackPanel Grid.Row="1">
+      <ProgressBar Minimum="0" Maximum="1" Value="0.65" Height="3"/>
+      <DockPanel Margin="0,8,0,0">
+        <TextBlock x:Name="VersionText" DockPanel.Dock="Right" FontSize="11"
+                   Foreground="{DynamicResource MutedBrush}"/>
+        <TextBlock Text="Starting..." FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+      </DockPanel>
+    </StackPanel>
+  </Grid>
+</Window>

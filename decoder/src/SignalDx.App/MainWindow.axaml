@@ -9,7 +9,7 @@
         Height="920"
         MinWidth="980"
         MinHeight="640"
-        Background="#0B1220">
+        Background="{DynamicResource BgBrush}">
   <Window.Styles>
     <Style Selector="Button.arm">
       <Setter Property="Background" Value="#143447"/>
@@ -28,72 +28,114 @@
     <Style Selector="Button.arm.on:pointerover">
       <Setter Property="Background" Value="#A82828"/>
     </Style>
+    <Style Selector="Button.update">
+      <Setter Property="Background" Value="#8B5A12"/>
+      <Setter Property="BorderBrush" Value="#F2C14E"/>
+      <Setter Property="Foreground" Value="#FFF4D6"/>
+    </Style>
   </Window.Styles>
   <DockPanel>
-    <Border DockPanel.Dock="Top" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="0,0,0,1" Padding="10,8">
+    <Border DockPanel.Dock="Top" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="10,8">
       <StackPanel Spacing="8">
         <Grid ColumnDefinitions="Auto,*,Auto">
           <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
             <Image x:Name="LogoImage" Width="40" Height="40"/>
             <StackPanel VerticalAlignment="Center">
-              <TextBlock Text="SIGNAL DX" FontSize="20" FontWeight="Bold" Foreground="#F2C14E"/>
-              <TextBlock Text="Digi Decoder" FontSize="12" Foreground="#8EA0B8" HorizontalAlignment="Center"/>
+              <TextBlock Text="SIGNAL DX" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource CqBrush}"/>
+              <TextBlock Text="Digi Decoder" FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center"/>
             </StackPanel>
           </StackPanel>
           <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0,12,0">
-            <TextBlock Text="My Call" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBlock Text="My Call" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <TextBox Width="90" Text="{Binding MyCall, UpdateSourceTrigger=PropertyChanged}"/>
-            <TextBlock Text="Grid" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
-            <TextBox Width="64" Text="{Binding MyGrid, UpdateSourceTrigger=PropertyChanged}"/>
-            <TextBlock Text="Mode" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
+            <TextBlock Text="Grid" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,6,0"/>
+            <TextBox Width="78" Text="{Binding MyGrid, UpdateSourceTrigger=PropertyChanged}"
+                     ToolTip.Tip="Your Maidenhead grid (4, 6, or 8 characters)"/>
+            <TextBlock Text="Mode" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,6,0"/>
             <ComboBox x:Name="ModeBox" Width="88" SelectedIndex="0" SelectionChanged="OnModeChanged">
               <ComboBoxItem Content="FT8"/>
               <ComboBoxItem Content="FT4"/>
               <ComboBoxItem Content="WSPR2"/>
             </ComboBox>
-            <TextBlock Text="Band" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
+            <TextBlock Text="Band" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,6,0"/>
+            <TextBox Width="50" Text="{Binding Band, UpdateSourceTrigger=PropertyChanged}"/>
             <ComboBox x:Name="BandBox" Width="210" SelectionChanged="OnBandChanged"/>
-            <TextBlock Text="Dial" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
-            <TextBox Width="84" Text="{Binding DialText, UpdateSourceTrigger=LostFocus}"/>
-            <TextBlock Text="MHz" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="4,0,0,0"/>
+            <TextBlock Text="Dial" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,6,0"/>
+            <TextBox x:Name="DialBox" Width="84" Text="{Binding DialText, UpdateSourceTrigger=LostFocus}"
+                     LostFocus="OnDialCommitted" KeyDown="OnDialKeyDown"
+                     ToolTip.Tip="Dial in MHz — type a frequency and press Enter to tune the radio (CAT)"/>
+            <TextBlock Text="MHz" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+            <TextBlock Text="{Binding TxDriveLabel}" Foreground="{DynamicResource CqBrush}" VerticalAlignment="Center" Margin="12,0,6,0" MinWidth="78"/>
+            <Slider Width="140" Minimum="0" Maximum="100" TickFrequency="1" VerticalAlignment="Center"
+                    Value="{Binding TxDrivePercent}"
+                    ToolTip.Tip="PC TX audio level (0–100%). A direct Hamlib radio does not get a mic-gain change. HRD is unchanged."/>
+            <TextBlock Text="{Binding AlcText}" Foreground="{DynamicResource CqBrush}" VerticalAlignment="Center" Margin="10,0,6,0" MinWidth="72"
+                       ToolTip.Tip="Radio ALC when CAT reports it; shows DRV% from the Drive slider while transmitting"/>
+            <ProgressBar Width="80" Height="12" Minimum="0" Maximum="1" Value="{Binding AlcLevel}" VerticalAlignment="Center"
+                         ToolTip.Tip="ALC from radio (CAT) or TX Drive while transmitting"/>
+            <TextBlock Text="{Binding RfPowerText}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" MinWidth="64"/>
           </WrapPanel>
           <StackPanel Grid.Column="2" VerticalAlignment="Center">
-            <Button Content="Settings" HorizontalAlignment="Right" Margin="0,0,0,6" MinWidth="88" Click="OnSettingsClick"/>
-            <TextBlock Text="{Binding UtcClock}" FontSize="22" FontWeight="Bold" Foreground="#7DFFB3" HorizontalAlignment="Right"/>
-            <TextBlock Text="{Binding FreqText}" FontSize="14" Foreground="#F2C14E" HorizontalAlignment="Right"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6" Margin="0,0,0,6">
+              <Button Classes="update" Content="{Binding UpdateBadgeText}" IsVisible="{Binding UpdateAvailable}" Click="OnUpdateClick"
+                      ToolTip.Tip="A newer Signal DX Linux release is available"/>
+              <Button Content="Settings" MinWidth="88" Click="OnSettingsClick"/>
+              <Button Content="How-to" MinWidth="72" Click="OnHowtoClick"
+                      ToolTip.Tip="Open the operator how-to guide"/>
+              <Button Content="Export ADIF" MinWidth="96" Click="OnExportAdif"/>
+            </StackPanel>
+            <TextBlock Text="{Binding UtcClock}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource GoodBrush}" HorizontalAlignment="Right"/>
+            <TextBlock Text="{Binding FreqText}" FontSize="14" Foreground="{DynamicResource CqBrush}" HorizontalAlignment="Right"/>
           </StackPanel>
         </Grid>
         <WrapPanel VerticalAlignment="Center">
-          <TextBlock Text="DX" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,6,0"/>
+          <TextBlock Text="DX" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
           <TextBox Width="100" Text="{Binding DxCall, UpdateSourceTrigger=LostFocus}"/>
-          <TextBlock Text="Grid" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
-          <TextBox Width="64" Text="{Binding DxGrid, UpdateSourceTrigger=LostFocus}"/>
-          <TextBlock Text="Rpt" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="10,0,6,0"/>
+          <TextBlock Text="Grid" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,6,0"/>
+          <TextBox Width="78" Text="{Binding DxGrid, UpdateSourceTrigger=LostFocus}"
+                   ToolTip.Tip="DX Maidenhead grid (4, 6, or 8 characters)"/>
+          <TextBlock Text="Rpt" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,6,0"/>
           <TextBox Width="52" Text="{Binding Report, UpdateSourceTrigger=LostFocus}"/>
-          <TextBlock Text="Phase" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,6,0"/>
-          <TextBlock Text="{Binding PhaseLabel}" Foreground="#7DFFB3" VerticalAlignment="Center" Width="90"/>
-          <TextBlock Text="Audio" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,6,0"/>
+          <Button Content="QRZ" Margin="8,0,0,0" Click="OnQrzClick"
+                  ToolTip.Tip="Open DX call on qrz.com in your browser"/>
+          <TextBlock Text="{Binding QrzInfoText}" Foreground="{DynamicResource GoodBrush}" VerticalAlignment="Center" Margin="10,0,0,0"
+                     MaxWidth="420" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding QrzInfoText}"/>
+          <TextBlock Text="Phase" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,6,0"/>
+          <TextBlock Text="{Binding PhaseLabel}" Foreground="{DynamicResource GoodBrush}" VerticalAlignment="Center" Width="90"/>
+          <TextBlock Text="Audio" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,6,0"/>
           <ComboBox x:Name="DeviceBox" MinWidth="220" MaxWidth="360" SelectionChanged="OnInputPicked"/>
         </WrapPanel>
       </StackPanel>
     </Border>
 
-    <Border DockPanel.Dock="Bottom" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="0,1,0,0" Padding="10,6">
-      <Grid ColumnDefinitions="2*,220">
-        <TextBlock Text="{Binding Status}" Foreground="#8EA0B8" VerticalAlignment="Center" TextWrapping="Wrap"/>
-        <StackPanel Grid.Column="1" Margin="12,0,0,0">
-          <TextBlock Text="{Binding SlotLabel}" Foreground="#C5D0DE" HorizontalAlignment="Right" Margin="0,0,0,4"/>
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,6">
+      <Grid ColumnDefinitions="2*,*,220">
+        <TextBlock Text="{Binding Status}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+          <TextBlock Text="{Binding CatStatusText}" Foreground="{DynamicResource GoodBrush}" Margin="0,0,14,0"/>
+          <TextBlock Text="{Binding RigFreqText}" Foreground="{DynamicResource CqBrush}" Margin="0,0,10,0"/>
+          <TextBlock Text="{Binding RigPttText}" Foreground="{DynamicResource CqBrush}"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Margin="12,0,0,0">
+          <TextBlock Text="{Binding SlotLabel}" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Right" Margin="0,0,0,4"/>
           <ProgressBar Minimum="0" Maximum="1" Value="{Binding SlotProgress}" Height="8"/>
         </StackPanel>
       </Grid>
     </Border>
 
-    <Grid RowDefinitions="Auto,2.2*,4,3.5*">
-      <Border Background="#121A2B" BorderBrush="#1C2940" BorderThickness="0,0,0,1" Padding="8,6">
+    <Grid x:Name="MainLayoutGrid">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="2.2*" MinHeight="120"/>
+        <RowDefinition Height="4"/>
+        <RowDefinition Height="3.5*" MinHeight="160"/>
+      </Grid.RowDefinitions>
+      <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,6">
         <WrapPanel VerticalAlignment="Center">
           <Button x:Name="MonitorButton" Content="Monitor" MinWidth="88" Click="OnMonitorClick"/>
           <Button Content="Stop" MinWidth="64" Margin="6,0,0,0" Click="OnStopClick"/>
-          <TextBlock Text="Rx level" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,6,0"/>
+          <TextBlock Text="Rx level" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,6,0"/>
           <Border Width="140" Height="12" Background="#243044" CornerRadius="2" ClipToBounds="True" VerticalAlignment="Center"
                   ToolTip.Tip="Yellow is too low, green is the level to use, red is too hot or clipping.">
             <Border x:Name="RxLevelFill" HorizontalAlignment="Left" Width="0" Background="{Binding RxLevelBrush}"/>
@@ -105,123 +147,224 @@
           <Button x:Name="TuneButton" Classes="arm" Content="Tune" MinWidth="72" Margin="6,0,0,0" Click="OnTuneClick"
                   ToolTip.Tip="Red = tune tone ON. Blue = OFF. Continuous tone at Tx Hz for SWR/ALC — max 60s; click again or Halt to stop"/>
           <Button x:Name="AutoReplyButton" Classes="arm" Content="Auto reply" MinWidth="110" Margin="8,0,0,0" Click="OnAutoReplyClick"
+                  IsVisible="{Binding IsFtDigiMode}"
                   ToolTip.Tip="Red = Auto reply ON (macros auto-advance). Blue = OFF (you pick macros yourself)."/>
           <Button x:Name="HoundButton" Classes="arm" Content="Hound" MinWidth="78" Margin="8,0,0,0" Click="OnHoundClick"
+                  IsVisible="{Binding IsFtDigiMode}"
                   ToolTip.Tip="Hound: work a Fox DXpedition. Call at 1000+ Hz, R+report on the Fox frequency, then 73. Red = ON."/>
           <Button x:Name="FoxButton" Classes="arm" Content="Fox" MinWidth="68" Margin="4,0,0,0" Click="OnFoxClick"
+                  IsVisible="{Binding IsFtDigiMode}"
                   ToolTip.Tip="Fox: run the DXpedition. TX 300–900 Hz, up to 5 streams. Red = ON."/>
-          <CheckBox Content="TX even" IsChecked="{Binding TxEven}" Margin="12,0,0,0" Foreground="#C5D0DE"/>
-          <CheckBox Content="Lock Tx=Rx" IsChecked="{Binding LockTxToRx}" Margin="12,0,0,0" Foreground="#C5D0DE"/>
-          <TextBlock Text="Rx" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="12,0,6,0"/>
+          <CheckBox Content="Call alert" IsChecked="{Binding CallAlertEnabled}" Margin="16,0,0,0" Foreground="{DynamicResource TextBrush}"
+                    IsVisible="{Binding IsFtDigiMode}"
+                    ToolTip.Tip="Play a sound when a station calls your callsign"/>
+          <CheckBox Content="Wanted alert" IsChecked="{Binding WantedAlertEnabled}" Margin="16,0,0,0" Foreground="{DynamicResource TextBrush}"
+                    ToolTip.Tip="Play a sound when a Wanted call/state/country is decoded (Settings → Wanted)"/>
+          <CheckBox Content="Ignore own TX" IsChecked="{Binding IgnoreOwnSignal}" Margin="16,0,0,0" Foreground="{DynamicResource TextBrush}"
+                    ToolTip.Tip="Don't decode slots where you transmitted, and hide decodes sent from your own callsign"/>
+          <CheckBox Content="TX even" IsChecked="{Binding TxEven}" Margin="12,0,0,0" Foreground="{DynamicResource TextBrush}"
+                    IsVisible="{Binding IsFtDigiMode}"/>
+          <CheckBox Content="Lock Tx=Rx" IsChecked="{Binding LockTxToRx}" Margin="12,0,0,0" Foreground="{DynamicResource TextBrush}"/>
+          <TextBlock Text="Rx" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,6,0"/>
           <TextBox Width="56" Text="{Binding RxHzText, UpdateSourceTrigger=LostFocus}"/>
-          <TextBlock Text="Tx" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="8,0,6,0"/>
+          <TextBlock Text="Tx" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,6,0"/>
           <TextBox Width="56" Text="{Binding TxHzText, UpdateSourceTrigger=LostFocus}"/>
         </WrapPanel>
       </Border>
 
-      <Border Grid.Row="1" Background="#0B1220" ClipToBounds="True">
+      <Border Grid.Row="1" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,6"
+              IsVisible="{Binding IsWsprMode}">
+        <WrapPanel VerticalAlignment="Center">
+          <TextBlock Text="WSPR-2" FontWeight="SemiBold" Foreground="{DynamicResource CqBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+          <Button Content="Tx next" Click="OnWsprTxNext" ToolTip.Tip="Force a WSPR transmission on the next 2-minute slot"/>
+          <TextBlock Text="Tx %" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,6,0"
+                     ToolTip.Tip="Average percentage of 2-minute slots used for TX (random, like JTDX/WSJT-X)"/>
+          <TextBox Width="40" Text="{Binding WsprTxPercentText, UpdateSourceTrigger=LostFocus}"/>
+          <TextBlock Text="Power" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,6,0"/>
+          <ComboBox x:Name="WsprPowerBox" Width="150" SelectionChanged="OnWsprPowerChanged"
+                    ToolTip.Tip="WSPR reported TX power (dBm) — encoded in the beacon"/>
+          <TextBlock Text="Tx Hz" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,6,0"/>
+          <TextBox Width="56" Text="{Binding TxHzText, UpdateSourceTrigger=LostFocus}"/>
+          <CheckBox Content="Upload spots" IsChecked="{Binding WsprUploadSpots}" Margin="14,0,0,0" Foreground="{DynamicResource TextBrush}"
+                    ToolTip.Tip="Upload decoded WSPR spots to wsprnet.org"/>
+          <TextBlock Text="{Binding WsprScheduleText}" Foreground="{DynamicResource GoodBrush}" VerticalAlignment="Center" Margin="14,0,0,0" MinWidth="160"/>
+          <TextBlock Text="{Binding FreeText}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="14,0,0,0"
+                     ToolTip.Tip="Beacon message (call grid dBm)"/>
+        </WrapPanel>
+      </Border>
+
+      <Border x:Name="WaterfallPane" Grid.Row="2" Background="{DynamicResource BgBrush}" ClipToBounds="True">
         <DockPanel>
-          <Border DockPanel.Dock="Bottom" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="0,1,0,0" Padding="8,4">
+          <Border DockPanel.Dock="Bottom" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="8,4">
             <WrapPanel VerticalAlignment="Center">
-              <TextBlock Text="Start" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,4,0"/>
+              <TextBlock Text="Start" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
               <TextBox x:Name="StartBox" Width="60" Margin="0,0,12,0" LostFocus="OnWaterfallStart"/>
-              <TextBlock Text="Bins/Pixel" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,4,0"/>
+              <TextBlock Text="Bins/Pixel" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
               <ComboBox x:Name="BinsBox" Width="56" Margin="0,0,12,0" SelectionChanged="OnWaterfallBins"/>
-              <TextBlock Text="N Avg" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,4,0"/>
+              <TextBlock Text="N Avg" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
               <ComboBox x:Name="AvgBox" Width="56" Margin="0,0,12,0" SelectionChanged="OnWaterfallAvg"/>
-              <CheckBox x:Name="FlattenBox" Content="Flatten" Foreground="#C5D0DE" Margin="0,0,12,0" IsCheckedChanged="OnWaterfallFlatten"/>
-              <TextBlock Text="Gain" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,4,0"/>
+              <CheckBox x:Name="FlattenBox" Content="Flatten" Foreground="{DynamicResource TextBrush}" Margin="0,0,12,0" IsCheckedChanged="OnWaterfallFlatten"/>
+              <TextBlock Text="Colors" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+              <ComboBox x:Name="PaletteBox" Width="100" Margin="0,0,12,0" SelectionChanged="OnWaterfallPalette"/>
+              <TextBlock Text="Gain" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
               <Slider x:Name="GainSlider" Width="120" Minimum="0" Maximum="80" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,0,4,0" ValueChanged="OnWaterfallGain"/>
-              <TextBlock x:Name="GainText" Foreground="#C5D0DE" VerticalAlignment="Center" MinWidth="24" Margin="0,0,12,0"/>
-              <TextBlock Text="Zero" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,4,0"/>
+              <TextBlock x:Name="GainText" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" MinWidth="24" Margin="0,0,12,0"/>
+              <TextBlock Text="Zero" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
               <Slider x:Name="ZeroSlider" Width="100" Minimum="0" Maximum="30" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,0,4,0" ValueChanged="OnWaterfallZero"/>
-              <TextBlock x:Name="ZeroText" Foreground="#C5D0DE" VerticalAlignment="Center" MinWidth="24" Margin="0,0,12,0"/>
-              <TextBlock Text="Scroll" Foreground="#8EA0B8" VerticalAlignment="Center" Margin="0,0,4,0"/>
-              <ComboBox x:Name="RateBox" Width="56" SelectionChanged="OnWaterfallRate"/>
+              <TextBlock x:Name="ZeroText" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" MinWidth="24" Margin="0,0,12,0"/>
+              <TextBlock Text="Scroll" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+              <ComboBox x:Name="RateBox" Width="56" Margin="0,0,12,0" SelectionChanged="OnWaterfallRate"/>
+              <CheckBox x:Name="SpectrumBox" Content="Spectrum" Foreground="{DynamicResource TextBrush}" Margin="0,0,8,0" IsCheckedChanged="OnWaterfallSpectrum"
+                        ToolTip.Tip="Show the spectrum plot above the waterfall"/>
+              <ComboBox x:Name="SpectrumModeBox" Width="100" Margin="0,0,8,0" SelectionChanged="OnSpectrumMode"/>
+              <TextBlock Text="Smooth" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+              <ComboBox x:Name="SpectrumSmoothBox" Width="50" SelectionChanged="OnSpectrumSmooth"/>
             </WrapPanel>
           </Border>
           <controls:WaterfallControl x:Name="Waterfall"/>
         </DockPanel>
       </Border>
 
-      <Border Grid.Row="2" Background="#1C2940"/>
+      <GridSplitter Grid.Row="3" Height="4" Background="{DynamicResource BorderBrush}" ResizeDirection="Rows"
+                    ToolTip.Tip="Drag to resize waterfall / activity"/>
 
-      <Grid Grid.Row="3" ColumnDefinitions="1.4*,1,*,1,0.9*">
-        <Border Background="#0E1626" BorderBrush="#1C2940" BorderThickness="0,1,0,0">
+      <Grid x:Name="ActivityLayoutGrid" Grid.Row="4">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="1.4*" MinWidth="160"/>
+          <ColumnDefinition Width="4"/>
+          <ColumnDefinition Width="*" MinWidth="140"/>
+          <ColumnDefinition Width="4"/>
+          <ColumnDefinition Width="0.9*" MinWidth="120"/>
+        </Grid.ColumnDefinitions>
+        <Border Background="{DynamicResource FieldBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
           <DockPanel>
             <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="8,6">
-              <TextBlock Text="BAND ACTIVITY" FontWeight="SemiBold" Foreground="#8EA0B8" VerticalAlignment="Center"/>
+              <TextBlock Text="BAND ACTIVITY" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
               <Button Grid.Column="1" Content="Clear" Padding="8,2" Click="OnClearBand"/>
             </Grid>
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="70,40,44,48,40,110,*" Margin="8,0,8,2">
-              <TextBlock Text="UTC" Foreground="#8EA0B8"/>
-              <TextBlock Grid.Column="1" Text="dB" Foreground="#8EA0B8"/>
-              <TextBlock Grid.Column="2" Text="DT" Foreground="#8EA0B8"/>
-              <TextBlock Grid.Column="3" Text="Hz" Foreground="#8EA0B8"/>
-              <TextBlock Grid.Column="4" Text="mi" Foreground="#8EA0B8"/>
-              <TextBlock Grid.Column="5" Text="Country" Foreground="#8EA0B8"/>
-              <TextBlock Grid.Column="6" Text="Message" Foreground="#8EA0B8"/>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="70,40,44,48,40,52,110,36,*" Margin="8,0,8,2">
+              <TextBlock Text="UTC" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Grid.Column="1" Text="dB" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Grid.Column="2" Text="DT" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Grid.Column="3" Text="Hz" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Grid.Column="4" Text="mi" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Grid.Column="5" Text="Flag" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Grid.Column="6" Text="Country" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Grid.Column="7" Text="ST" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Grid.Column="8" Text="Message" Foreground="{DynamicResource MutedBrush}"/>
             </Grid>
             <Grid>
-              <ListBox ItemsSource="{Binding BandActivity}" Background="Transparent" BorderThickness="0" DoubleTapped="OnAnswerDoubleTap">
+              <ListBox x:Name="BandList" ItemsSource="{Binding BandActivity}" Background="Transparent" BorderThickness="0"
+                       DoubleTapped="OnAnswerDoubleTap" SelectionChanged="OnDecodeSelected">
+                <ListBox.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Block this call" Click="OnBlockDecode"/>
+                  </ContextMenu>
+                </ListBox.ContextMenu>
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="local:DecodeRow">
-                    <Grid ColumnDefinitions="70,40,44,48,40,110,*">
+                    <Grid ColumnDefinitions="70,40,44,48,40,52,110,36,*">
                       <TextBlock Text="{Binding Time}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
                       <TextBlock Grid.Column="1" Text="{Binding Snr}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
                       <TextBlock Grid.Column="2" Text="{Binding Dt}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
                       <TextBlock Grid.Column="3" Text="{Binding Hz}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
                       <TextBlock Grid.Column="4" Text="{Binding Miles}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
-                      <TextBlock Grid.Column="5" Text="{Binding Country}" Foreground="{Binding Brush}" TextTrimming="CharacterEllipsis"/>
-                      <TextBlock Grid.Column="6" Text="{Binding Message}" Foreground="{Binding Brush}" TextTrimming="CharacterEllipsis"/>
+                      <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Image Source="{Binding Flag}" Width="22" Height="15" Stretch="Uniform"/>
+                        <TextBlock Text="{Binding FlagBadge}" Margin="4,0,0,0" Foreground="{DynamicResource MutedBrush}" FontSize="11"/>
+                      </StackPanel>
+                      <TextBlock Grid.Column="6" Text="{Binding Country}" Foreground="{Binding Brush}" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Grid.Column="7" Text="{Binding State}" Foreground="{Binding Brush}"/>
+                      <TextBlock Grid.Column="8" Text="{Binding Message}" Foreground="{Binding Brush}" TextTrimming="CharacterEllipsis"/>
                     </Grid>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
-              <TextBlock x:Name="EmptyBand" Margin="8,4" Foreground="#8EA0B8" TextWrapping="Wrap" IsHitTestVisible="False"
+              <TextBlock x:Name="EmptyBand" Margin="8,4" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" IsHitTestVisible="False"
                          Text="Start Monitor and leave it running through one full period. Decodes show up here when the slot ends."/>
             </Grid>
           </DockPanel>
         </Border>
 
-        <Border Grid.Column="1" Background="#1C2940"/>
+        <GridSplitter Grid.Column="1" Width="4" Background="{DynamicResource BorderBrush}" ResizeDirection="Columns"
+                      ToolTip.Tip="Drag to resize Band Activity / RX"/>
 
-        <Border Grid.Column="2" Background="#0E1626" BorderBrush="#1C2940" BorderThickness="0,1,0,0">
+        <Border Grid.Column="2" Background="{DynamicResource FieldBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
           <DockPanel>
             <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="8,6">
-              <TextBlock Text="RX FREQUENCY" FontWeight="SemiBold" Foreground="#8EA0B8" VerticalAlignment="Center"/>
-              <Button Grid.Column="1" Content="Clear" Padding="8,2" Click="OnClearRx"/>
+              <TextBlock Text="RX FREQUENCY" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                <Button Content="Add QSO" Padding="8,2" Click="OnAddQso"
+                        ToolTip.Tip="Manually log a QSO from the current DX / selected RX decode when auto-log missed it"/>
+                <Button Content="QRZ" Padding="8,2" Click="OnQrzClick"/>
+                <Button Content="Reset seq" Padding="8,2" Click="OnResetSeq" IsVisible="{Binding IsFtDigiMode}"
+                        ToolTip.Tip="Clear the QSO state back to idle"/>
+                <Button Content="Clear" Padding="8,2" Click="OnClearRx"/>
+              </StackPanel>
             </Grid>
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="70,40,48,*" Margin="8,0,8,2">
-              <TextBlock Text="UTC" Foreground="#8EA0B8"/>
-              <TextBlock Grid.Column="1" Text="dB" Foreground="#8EA0B8"/>
-              <TextBlock Grid.Column="2" Text="Hz" Foreground="#8EA0B8"/>
-              <TextBlock Grid.Column="3" Text="Message" Foreground="#8EA0B8"/>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="70,40,48,40,52,*" Margin="8,0,8,2">
+              <TextBlock Text="UTC" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Grid.Column="1" Text="dB" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Grid.Column="2" Text="Hz" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Grid.Column="3" Text="mi" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Grid.Column="4" Text="Flag" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Grid.Column="5" Text="Message" Foreground="{DynamicResource MutedBrush}"/>
             </Grid>
             <Grid>
-              <ListBox ItemsSource="{Binding RxActivity}" Background="Transparent" BorderThickness="0" DoubleTapped="OnAnswerDoubleTap">
+              <ListBox x:Name="RxList" ItemsSource="{Binding RxActivity}" Background="Transparent" BorderThickness="0"
+                       DoubleTapped="OnAnswerDoubleTap" SelectionChanged="OnDecodeSelected">
+                <ListBox.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Block this call" Click="OnBlockDecode"/>
+                  </ContextMenu>
+                </ListBox.ContextMenu>
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="local:DecodeRow">
-                    <Grid ColumnDefinitions="70,40,48,*">
+                    <Grid ColumnDefinitions="70,40,48,40,52,*">
                       <TextBlock Text="{Binding Time}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
                       <TextBlock Grid.Column="1" Text="{Binding Snr}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
                       <TextBlock Grid.Column="2" Text="{Binding Hz}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
-                      <TextBlock Grid.Column="3" Text="{Binding Message}" Foreground="{Binding Brush}" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Grid.Column="3" Text="{Binding Miles}" Foreground="{Binding Brush}" FontFamily="Consolas,DejaVu Sans Mono,monospace"/>
+                      <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Image Source="{Binding Flag}" Width="22" Height="15" Stretch="Uniform"/>
+                        <TextBlock Text="{Binding FlagBadge}" Margin="4,0,0,0" Foreground="{DynamicResource MutedBrush}" FontSize="11"/>
+                      </StackPanel>
+                      <TextBlock Grid.Column="5" Text="{Binding Message}" Foreground="{Binding Brush}" TextTrimming="CharacterEllipsis"/>
                     </Grid>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
-              <TextBlock x:Name="EmptyRx" Margin="8,4" Foreground="#8EA0B8" TextWrapping="Wrap" IsHitTestVisible="False"
+              <TextBlock x:Name="EmptyRx" Margin="8,4" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" IsHitTestVisible="False"
                          Text="Stations within 50 Hz of the Rx frequency land here."/>
             </Grid>
           </DockPanel>
         </Border>
 
-        <Border Grid.Column="3" Background="#1C2940"/>
+        <GridSplitter Grid.Column="3" Width="4" Background="{DynamicResource BorderBrush}" ResizeDirection="Columns"
+                      ToolTip.Tip="Drag to resize RX / macros"/>
 
-        <Border Grid.Column="4" Background="#121A2B" BorderBrush="#1C2940" BorderThickness="1,1,0,0" Padding="8">
+        <Border Grid.Column="4" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,1,0,0" Padding="8">
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Text="TX MACROS" FontWeight="SemiBold" Foreground="#8EA0B8" Margin="0,0,0,8"/>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+              <TextBlock Text="TX MACROS" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" Content="Reset" Padding="8,2" Click="OnResetMacros"
+                      ToolTip.Tip="Rebuild TX free-text from standard CQ / QSO templates"/>
+            </Grid>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="0,0,0,8">
+              <TextBlock Text="Call" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+              <TextBox Grid.Column="1" Text="{Binding DxCall, UpdateSourceTrigger=PropertyChanged}"
+                       ToolTip.Tip="Type DX callsign, then Apply"/>
+              <TextBlock Grid.Column="2" Text="Grid" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="6,0,4,0"/>
+              <TextBox Grid.Column="3" Width="70" Text="{Binding DxGrid, UpdateSourceTrigger=PropertyChanged}"/>
+              <Button Grid.Column="4" Content="Apply" Margin="6,0,0,0" Padding="10,2" Click="OnApplyManualDx"
+                      ToolTip.Tip="Load typed callsign into macros (Tx1) and free-text"/>
+            </Grid>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="64,*,Auto" Margin="0,0,0,8">
+              <TextBox x:Name="CustomMacroLabel" Watermark="CQ DX"/>
+              <TextBox x:Name="CustomMacroTemplate" Grid.Column="1" Margin="6,0,0,0" Watermark="CQ DX {mycall} {mygrid}"/>
+              <Button Grid.Column="2" Content="Add" Margin="6,0,0,0" Padding="10,2" Click="OnAddCustomMacro"
+                      ToolTip.Tip="Save a custom macro. Right-click a custom button to remove."/>
+            </Grid>
             <TextBox DockPanel.Dock="Bottom" Margin="0,8,0,0" Text="{Binding FreeText, UpdateSourceTrigger=PropertyChanged}"
                      Watermark="Free text"/>
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -234,6 +377,11 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="local:MacroLine">
                     <Button Margin="0,0,6,6" MinHeight="46" Click="OnMacroClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                      <Button.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="Remove custom macro" Click="OnRemoveCustomMacro"/>
+                        </ContextMenu>
+                      </Button.ContextMenu>
                       <StackPanel>
                         <TextBlock Text="{Binding Label}" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                         <TextBlock Text="{Binding Preview}" FontSize="11" Opacity="0.85" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>

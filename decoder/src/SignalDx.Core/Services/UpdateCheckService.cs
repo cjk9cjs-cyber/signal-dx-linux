@@ -28,7 +28,7 @@ public sealed record UpdateCheckResult(
 public sealed class UpdateCheckService
 {
     public const string DefaultLatestReleaseApiUrl =
-        "https://api.github.com/repos/cjk9cjs-cyber/signal-dx/releases/latest";
+        "https://api.github.com/repos/cjk9cjs-cyber/signal-dx-linux/releases/latest";
 
     static readonly HttpClient ApiHttp = CreateClient(TimeSpan.FromSeconds(12));
     static readonly HttpClient DownloadHttp = CreateClient(TimeSpan.FromMinutes(10));
@@ -107,10 +107,14 @@ public sealed class UpdateCheckService
                 foreach (var asset in assets.EnumerateArray())
                 {
                     string assetName = GetString(asset, "name");
-                    if (!assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    bool windowsInstaller = assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+                    bool linuxZip = assetName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+                    if (!windowsInstaller && !linuxZip)
                         continue;
 
-                    bool isPreferred = assetName.Contains("Setup", StringComparison.OrdinalIgnoreCase);
+                    bool isPreferred = assetName.Contains("Setup", StringComparison.OrdinalIgnoreCase)
+                        || assetName.Contains("linux", StringComparison.OrdinalIgnoreCase)
+                        || assetName.Contains("mint", StringComparison.OrdinalIgnoreCase);
                     if (installerUrl is not null && !isPreferred)
                         continue;
 
@@ -160,7 +164,7 @@ public sealed class UpdateCheckService
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(release.InstallerUrl))
-            throw new InvalidOperationException("No Windows installer (.exe) is attached to this release.");
+            throw new InvalidOperationException("No installer (.exe or Linux .zip) is attached to this release.");
 
         string safeName = SanitizeFileName(
             release.InstallerFileName ?? $"SignalDx-{FormatVersion(release.Version)}-Setup.exe");

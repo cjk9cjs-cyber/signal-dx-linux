@@ -165,13 +165,7 @@ public sealed class CatService : IAsyncDisposable
     public async Task StopAsync(bool stopLauncher = true)
     {
         if (_pollCts is not null)
-        {
             _pollCts.Cancel();
-            try { if (_pollTask is not null) await _pollTask.ConfigureAwait(false); } catch { /* ignore */ }
-            _pollCts.Dispose();
-            _pollCts = null;
-            _pollTask = null;
-        }
 
         if (_pttEnabled && _controller.IsConnected)
             await TryForcePttOffAsync(CancellationToken.None).ConfigureAwait(false);
@@ -180,8 +174,23 @@ public sealed class CatService : IAsyncDisposable
         await _controller.DisposeAsync().ConfigureAwait(false);
         _controller = new NullCatController();
 
+        // Kill rigctld before waiting on the poll loop. A blocked CAT read must not
+        // keep the daemon alive after the window closes.
         if (stopLauncher)
             _launcher.Stop();
+
+        if (_pollCts is not null)
+        {
+            try
+            {
+                if (_pollTask is not null)
+                    await _pollTask.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+            }
+            catch { /* ignore */ }
+            _pollCts.Dispose();
+            _pollCts = null;
+            _pollTask = null;
+        }
     }
 
     async Task TryForcePttOffAsync(CancellationToken ct)

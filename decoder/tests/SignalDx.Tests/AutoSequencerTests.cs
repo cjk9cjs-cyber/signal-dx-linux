@@ -188,6 +188,17 @@ public class AutoSequencerTests
     }
 
     [Fact]
+    public void AfterOurFarewell_TheirReplyDoesNotQueueAnother73()
+    {
+        Assert.True(AutoSequencer.FarewellAlreadySent(QsoPhase.Complete, signedOff: true));
+        Assert.True(AutoSequencer.FarewellAlreadySent(QsoPhase.Complete, signedOff: false));
+        Assert.True(AutoSequencer.FarewellAlreadySent(QsoPhase.SentRogerReport, signedOff: true));
+        Assert.False(AutoSequencer.FarewellAlreadySent(QsoPhase.SentRogerReport, signedOff: false));
+        Assert.False(AutoSequencer.FarewellAlreadySent(QsoPhase.CallingDx, signedOff: false));
+        Assert.False(AutoSequencer.FarewellAlreadySent(QsoPhase.Idle, signedOff: false));
+    }
+
+    [Fact]
     public void QueueRr73_ForcesTx4()
     {
         var station = new StationSettings { MyCall = "K9CJS", MyGrid = "EN52" };

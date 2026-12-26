@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Text;
+using Avalonia.VisualTree;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -35,21 +37,35 @@ public partial class SettingsWindow : Window
     readonly StationSettings _settings;
     readonly CatService _cat;
     readonly WantedStore _wantedStore = new();
+    readonly CallAlertService _callAlert = new("call-alert.wav");
+    readonly CallAlertService _wantedAlert = new("wanted-alert.wav");
+    readonly UpdateCheckService _updates = new();
+    readonly IReadOnlyList<QsoEntry> _log;
+    ReleaseUpdateInfo? _availableUpdate;
+    bool _pttOn;
     List<HamlibModel> _models = [];
     List<AudioInput> _inputs = [];
     List<AudioInput> _outputs = [];
     List<WantedEntry> _wanted = [];
     bool _filling;
     bool _loaded;
+    bool _watchingSave;
+    string _formBaseline = "";
 
-    public SettingsWindow() : this(new StationSettings(), new CatService())
+    public SettingsWindow() : this(new StationSettings(), new CatService(), [])
     {
     }
 
     public SettingsWindow(StationSettings settings, CatService cat)
+        : this(settings, cat, [])
+    {
+    }
+
+    public SettingsWindow(StationSettings settings, CatService cat, IReadOnlyList<QsoEntry> log)
     {
         _settings = settings;
         _cat = cat;
+        _log = log;
         InitializeComponent();
         _cat.StatusChanged += OnCatStatus;
         Closing += (_, _) =>
@@ -92,8 +108,10 @@ public partial class SettingsWindow : Window
         UdpPort.Text = _settings.UdpLogPort.ToString();
         UdpStatus.IsChecked = _settings.UdpStatusDecodeEnabled;
         UdpReply.IsChecked = _settings.UdpReplyEnabled;
+        UdpReplyHost.Text = string.IsNullOrWhiteSpace(_settings.UdpReplyHost) ? "127.0.0.1" : _settings.UdpReplyHost;
         UdpReplyPort.Text = _settings.UdpReplyPort.ToString();
         UdpCompanion.IsChecked = _settings.UdpCompanionEnabled;
+        UdpCompanionHost.Text = string.IsNullOrWhiteSpace(_settings.UdpCompanionHost) ? "127.0.0.1" : _settings.UdpCompanionHost;
         UdpCompanionPort.Text = _settings.UdpCompanionPort.ToString();
         PskEnabled.IsChecked = _settings.PskReporterEnabled;
         PskAntenna.Text = _settings.PskReporterAntenna;
@@ -128,10 +146,15 @@ public partial class SettingsWindow : Window
             ? "Using the bundled Tools/JTDX/jtdxjt9."
             : _settings.JtdxJt9Path;
 
+        ThemeBox.Items.Clear();
+        ThemeBox.Items.Add(ThemeService.Dark);
+        ThemeBox.Items.Add(ThemeService.Light);
+        SelectName(ThemeBox, ThemeService.Normalize(_settings.UiTheme));
         PaletteBox.Items.Clear();
         foreach (string name in Palettes)
             PaletteBox.Items.Add(name);
         SelectName(PaletteBox, string.IsNullOrWhiteSpace(_settings.WaterfallPalette) ? "Classic" : _settings.WaterfallPalette);
+        FillExportQsos();
         LockTxBox.IsChecked = _settings.LockTxToRx;
         CallSignsBox.IsChecked = _settings.WaterfallCallSigns;
         CallAlertBox.IsChecked = _settings.CallAlertEnabled;
@@ -166,13 +189,59 @@ public partial class SettingsWindow : Window
         FillWanted();
         FillBlocked();
         StatusText.Text = _cat.IsConnected ? $"CAT connected: {_cat.BackendName}" : "CAT not connected";
+        RefreshRigStatusText();
         _loaded = true;
+        Dispatcher.UIThread.Post(BeginSaveWatch, DispatcherPriority.Background);
+    }
+
+    void BeginSaveWatch()
+    {
+        if (_watchingSave) return;
+        _watchingSave = true;
+        foreach (TextBox box in this.GetVisualDescendants().OfType<TextBox>())
+        {
+            if (box == ModelFilter || box == WantedValue || box == BlockedValue) continue;
+            box.TextChanged += (_, _) => RefreshSaveNeeded();
+        }
+        foreach (CheckBox box in this.GetVisualDescendants().OfType<CheckBox>())
+            box.IsCheckedChanged += (_, _) => RefreshSaveNeeded();
+        foreach (ComboBox box in this.GetVisualDescendants().OfType<ComboBox>())
+            box.SelectionChanged += (_, _) => RefreshSaveNeeded();
+        CaptureBaseline();
+        RefreshSaveNeeded();
+    }
+
+    void CaptureBaseline() => _formBaseline = CaptureForm();
+
+    string CaptureForm()
+    {
+        var text = new StringBuilder();
+        foreach (TextBox box in this.GetVisualDescendants().OfType<TextBox>())
+        {
+            if (box == ModelFilter || box == WantedValue || box == BlockedValue) continue;
+            text.Append(box.Name).Append('=').Append(box.Text).Append('\n');
+        }
+        foreach (CheckBox box in this.GetVisualDescendants().OfType<CheckBox>())
+            text.Append(box.Name).Append('=').Append(box.IsChecked == true).Append('\n');
+        foreach (ComboBox box in this.GetVisualDescendants().OfType<ComboBox>())
+            text.Append(box.Name).Append('=').Append(box.SelectedIndex).Append('\n');
+        text.Append("wanted=").Append(WantedList.ItemCount).Append('\n');
+        text.Append("blocked=").Append(BlockedList.ItemCount);
+        return text.ToString();
+    }
+
+    void RefreshSaveNeeded()
+    {
+        if (!_loaded || _filling || !_watchingSave) return;
+        bool dirty = !string.Equals(CaptureForm(), _formBaseline, StringComparison.Ordinal);
+        SaveButton.Classes.Set("save-needed", dirty);
+        ToolTip.SetTip(SaveButton, dirty ? "Settings changed — click Save" : "Save settings");
     }
 
     static string VersionLabel()
     {
         var info = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        if (string.IsNullOrWhiteSpace(info)) return "3.3.0-linux";
+        if (string.IsNullOrWhiteSpace(info)) return "3.4.3-linux";
         int plus = info.IndexOf('+');
         return plus > 0 ? info[..plus] : info;
     }
@@ -323,8 +392,10 @@ public partial class SettingsWindow : Window
         _settings.UdpLogPort = ReadInt(UdpPort.Text, _settings.UdpLogPort, 1, 65535);
         _settings.UdpStatusDecodeEnabled = UdpStatus.IsChecked == true;
         _settings.UdpReplyEnabled = UdpReply.IsChecked == true;
+        _settings.UdpReplyHost = string.IsNullOrWhiteSpace(UdpReplyHost.Text) ? "127.0.0.1" : UdpReplyHost.Text.Trim();
         _settings.UdpReplyPort = ReadInt(UdpReplyPort.Text, _settings.UdpReplyPort, 1, 65535);
         _settings.UdpCompanionEnabled = UdpCompanion.IsChecked == true;
+        _settings.UdpCompanionHost = string.IsNullOrWhiteSpace(UdpCompanionHost.Text) ? "127.0.0.1" : UdpCompanionHost.Text.Trim();
         _settings.UdpCompanionPort = ReadInt(UdpCompanionPort.Text, _settings.UdpCompanionPort, 1, 65535);
         _settings.PskReporterEnabled = PskEnabled.IsChecked == true;
         _settings.PskReporterAntenna = (PskAntenna.Text ?? "").Trim();
@@ -351,6 +422,7 @@ public partial class SettingsWindow : Window
         _settings.HoundTxFrequencyControl = HoundFreqBox.IsChecked == true;
         _settings.FoxStreamCount = DxExpedition.ClampFoxStreams(ReadInt(FoxStreamsBox.Text, _settings.FoxStreamCount, 1, 5));
 
+        _settings.UiTheme = ThemeService.Normalize(ThemeBox.SelectedItem as string);
         _settings.WaterfallPalette = PaletteBox.SelectedItem as string ?? "Classic";
         _settings.LockTxToRx = LockTxBox.IsChecked == true;
         _settings.WaterfallCallSigns = CallSignsBox.IsChecked == true;
@@ -404,7 +476,13 @@ public partial class SettingsWindow : Window
     void Persist()
     {
         ReadIntoSettings();
+        ThemeService.ApplySaved(_settings.UiTheme);
         new SettingsStore().Save(_settings);
+        if (_watchingSave)
+        {
+            CaptureBaseline();
+            RefreshSaveNeeded();
+        }
     }
 
     void OnModelFilterChanged(object? sender, TextChangedEventArgs e)
@@ -622,6 +700,180 @@ public partial class SettingsWindow : Window
 
     void OnResetWantedSound(object? sender, RoutedEventArgs e) => WantedSound.Text = "";
 
+    void OnTestCallAlert(object? sender, RoutedEventArgs e)
+    {
+        ReadIntoSettings();
+        _callAlert.Play(CallAlertPath.Text, bypassCooldown: true);
+        StatusText.Text = "Playing call alert";
+    }
+
+    void OnTestWantedAlert(object? sender, RoutedEventArgs e)
+    {
+        ReadIntoSettings();
+        _wantedAlert.Play(WantedSound.Text, bypassCooldown: true);
+        StatusText.Text = "Playing wanted alert";
+    }
+
+    void OnReloadModels(object? sender, RoutedEventArgs e)
+    {
+        FillModels();
+        StatusText.Text = $"Loaded {_models.Count} Hamlib models";
+    }
+
+    async void OnTogglePtt(object? sender, RoutedEventArgs e)
+    {
+        if (!_cat.IsConnected)
+        {
+            StatusText.Text = "Connect CAT before PTT.";
+            return;
+        }
+
+        _pttOn = !_pttOn;
+        await _cat.SetPttAsync(_pttOn, true);
+        RefreshRigStatusText();
+        StatusText.Text = _pttOn ? "PTT on" : "PTT off";
+    }
+
+    async void OnRefreshRig(object? sender, RoutedEventArgs e)
+    {
+        if (!_cat.IsConnected)
+        {
+            StatusText.Text = "CAT not connected";
+            RefreshRigStatusText();
+            return;
+        }
+
+        await _cat.RefreshAsync();
+        RefreshRigStatusText();
+        StatusText.Text = RigStatusText.Text ?? "Rig refreshed";
+    }
+
+    void RefreshRigStatusText()
+    {
+        if (!_cat.IsConnected)
+        {
+            RigStatusText.Text = "CAT not connected";
+            return;
+        }
+
+        var snap = _cat.LastSnapshot;
+        string freq = snap.FrequencyHz is long hz ? $"{hz / 1_000_000d:0.000000} MHz" : "freq —";
+        string mode = string.IsNullOrWhiteSpace(snap.Mode) ? "" : "  " + snap.Mode;
+        string ptt = snap.Ptt is true ? "  PTT TX" : snap.Ptt is false ? "  PTT RX" : "";
+        string alc = snap.Alc is double a ? $"  ALC {a * 100:0}%" : "";
+        string rf = snap.RfPower is double r ? $"  RF {r * 100:0}%" : "";
+        RigStatusText.Text = $"{_cat.BackendName}: {freq}{mode}{ptt}{alc}{rf}";
+    }
+
+    async void OnCheckUpdates(object? sender, RoutedEventArgs e)
+    {
+        UpdateStatus.Text = "Checking GitHub Releases…";
+        var result = await _updates.CheckLatestAsync(VersionLabel());
+        UpdateStatus.Text = result.Message;
+        StatusText.Text = result.Message;
+        _availableUpdate = result.Ok && result.UpdateAvailable ? result.Release : null;
+        UpdateNotes.Text = _availableUpdate?.ReleaseNotes ?? "";
+    }
+
+    async void OnDownloadUpdate(object? sender, RoutedEventArgs e)
+    {
+        UpdateStatus.Text = "Checking GitHub Releases…";
+        var result = await _updates.CheckLatestAsync(VersionLabel());
+        UpdateStatus.Text = result.Message;
+        StatusText.Text = result.Message;
+        _availableUpdate = result.Ok && result.UpdateAvailable ? result.Release : _availableUpdate;
+        if (result.Release is not null)
+            UpdateNotes.Text = result.Release.ReleaseNotes;
+
+        if (!result.Ok)
+            return;
+        if (!result.UpdateAvailable || result.Release is null)
+        {
+            UpdateStatus.Text = result.Message;
+            return;
+        }
+
+        var release = result.Release;
+        if (string.IsNullOrWhiteSpace(release.InstallerUrl))
+        {
+            OpenPath(string.IsNullOrWhiteSpace(release.HtmlUrl)
+                ? "https://github.com/cjk9cjs-cyber/signal-dx-linux/releases"
+                : release.HtmlUrl);
+            UpdateStatus.Text = $"Opened Signal DX {UpdateCheckService.FormatVersion(release.Version)} release page.";
+            return;
+        }
+
+        try
+        {
+            UpdateStatus.Text = $"Downloading Signal DX {UpdateCheckService.FormatVersion(release.Version)}…";
+            string zipPath = await _updates.DownloadInstallerAsync(release);
+            UpdateStatus.Text = $"Verified {Path.GetFileName(zipPath)}. Unpack it over this install.";
+            StatusText.Text = UpdateStatus.Text;
+            OpenPath(Path.GetDirectoryName(zipPath) ?? zipPath);
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus.Text = "Update failed: " + ex.Message;
+            StatusText.Text = UpdateStatus.Text;
+            OpenPath(string.IsNullOrWhiteSpace(release.HtmlUrl)
+                ? "https://github.com/cjk9cjs-cyber/signal-dx-linux/releases"
+                : release.HtmlUrl);
+        }
+    }
+
+    void OnOpenReleaseNotes(object? sender, RoutedEventArgs e)
+    {
+        string url = _availableUpdate?.HtmlUrl
+            ?? "https://github.com/cjk9cjs-cyber/signal-dx-linux/releases";
+        OpenPath(url);
+    }
+
+    void OnThemeChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_filling || !_loaded) return;
+        string theme = ThemeService.Normalize(ThemeBox.SelectedItem as string);
+        _settings.UiTheme = theme;
+        ThemeService.Apply(theme);
+    }
+
+    void FillExportQsos()
+    {
+        ExportQsoList.Items.Clear();
+        foreach (QsoEntry entry in _log)
+            ExportQsoList.Items.Add(entry);
+    }
+
+    void OnExportFullAdif(object? sender, RoutedEventArgs e)
+    {
+        string dir = ExportPaths.Ensure(_settings.ExportFolder);
+        string path = Path.Combine(dir, $"signal-dx-full-log-{DateTime.Now:yyyyMMdd-HHmmss}.adi");
+        AdifExporter.WriteAll(path, _log);
+        StatusText.Text = $"Exported {_log.Count} QSO(s) as ADIF → {path}";
+    }
+
+    void OnExportSelectedAdif(object? sender, RoutedEventArgs e) => ExportSelected(asAdif: true);
+
+    void OnExportSelectedTxt(object? sender, RoutedEventArgs e) => ExportSelected(asAdif: false);
+
+    void ExportSelected(bool asAdif)
+    {
+        var selected = ExportQsoList.SelectedItems?.OfType<QsoEntry>().OrderBy(e => e.UtcStart).ToList() ?? [];
+        if (selected.Count == 0)
+        {
+            StatusText.Text = "Select one or more QSOs in Settings → External Connections first.";
+            return;
+        }
+
+        string ext = asAdif ? "adi" : "txt";
+        string dir = ExportPaths.Ensure(_settings.ExportFolder);
+        string path = Path.Combine(dir, $"signal-dx-selected-{DateTime.Now:yyyyMMdd-HHmmss}.{ext}");
+        if (asAdif)
+            AdifExporter.WriteAll(path, selected);
+        else
+            TxtExporter.WriteAll(path, selected);
+        StatusText.Text = $"Exported {selected.Count} QSO(s) → {path}";
+    }
+
     async Task<string?> PickSoundAsync(string title)
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
@@ -685,8 +937,34 @@ public partial class SettingsWindow : Window
     void OnOpenReleases(object? sender, RoutedEventArgs e) =>
         OpenPath("https://github.com/cjk9cjs-cyber/signal-dx-linux/releases");
 
-    void OnOpenHowto(object? sender, RoutedEventArgs e) =>
-        OpenPath("https://github.com/cjk9cjs-cyber/signal-dx/blob/cursor/ft8-operator-console/docs/HOWTO.md");
+    void OnOpenHowto(object? sender, RoutedEventArgs e)
+    {
+        string pdf = Path.Combine(AppContext.BaseDirectory, "Assets", "SignalDx-HOWTO.pdf");
+        if (File.Exists(pdf))
+        {
+            OpenPath(pdf);
+            return;
+        }
+
+        string local = Path.Combine(AppContext.BaseDirectory, "Assets", "HOWTO.md");
+        OpenPath(File.Exists(local) ? local : "https://github.com/cjk9cjs-cyber/signal-dx-linux");
+    }
+
+    void OnOpenReadme(object? sender, RoutedEventArgs e)
+    {
+        string local = Path.Combine(AppContext.BaseDirectory, "README.md");
+        if (File.Exists(local))
+        {
+            OpenPath(local);
+            return;
+        }
+
+        string repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "README.md"));
+        OpenPath(File.Exists(repo) ? repo : "https://github.com/cjk9cjs-cyber/signal-dx-linux");
+    }
+
+    void OnDownloadHowtoPdf(object? sender, RoutedEventArgs e) =>
+        OpenPath("https://github.com/cjk9cjs-cyber/signal-dx-linux/releases/latest/download/SignalDx-HOWTO.pdf");
 
     static void OpenPath(string path)
     {

@@ -7,8 +7,8 @@
     <RootNamespace>SignalDx</RootNamespace>
     <AssemblyName>SignalDx</AssemblyName>
     <ApplicationTitle>Signal DX Digi Decoder</ApplicationTitle>
-    <Version>3.3.0</Version>
-    <InformationalVersion>3.3.0-linux</InformationalVersion>
+    <Version>3.4.3</Version>
+    <InformationalVersion>3.4.3-linux</InformationalVersion>
     <Copyright>Copyright © 2026 CJ Schmit / SchmitForge Digital — K9CJS</Copyright>
     <Authors>CJ Schmit / SchmitForge Digital — K9CJS</Authors>
     <Company>SchmitForge Digital</Company>
@@ -22,6 +22,24 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\assets\SignalDx.png" Link="Assets\SignalDx.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\assets\call-alert.wav" Link="Assets\call-alert.wav">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\assets\wanted-alert.wav" Link="Assets\wanted-alert.wav">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\assets\Flags\**\*" Link="Assets\Flags\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\assets\HOWTO.md" Link="Assets\HOWTO.md" Condition="Exists('..\..\assets\HOWTO.md')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\assets\SignalDx-HOWTO.pdf" Link="Assets\SignalDx-HOWTO.pdf" Condition="Exists('..\..\assets\SignalDx-HOWTO.pdf')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\..\README.md" Link="README.md" Condition="Exists('..\..\..\README.md')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

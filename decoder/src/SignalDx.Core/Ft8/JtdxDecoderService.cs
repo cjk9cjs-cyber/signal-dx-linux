@@ -21,7 +21,6 @@ public sealed class JtdxDecoderService : IDisposable
         @"^\s*(?:(\d{6})\s+)?(-?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(?:[~+#@$&*:A-Za-z]\s+)?(.+?)\s*$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    readonly HashSet<string> _heard = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, string> _gridByCall = new(StringComparer.OrdinalIgnoreCase);
     readonly object _procGate = new();
     Process? _running;
@@ -246,7 +245,10 @@ public sealed class JtdxDecoderService : IDisposable
                 dxGrid = knownGrid;
         }
         bool isCq = parsed.IsCq;
-        bool isNew = !string.IsNullOrWhiteSpace(dxCall) && _heard.Add(dxCall);
+        // WSJT-X marks every decode from the current period as New. GridTracker
+        // adds a Call Roster row only when that flag is set, including a station
+        // heard again on a later period or after a band change.
+        bool isNew = !string.IsNullOrWhiteSpace(dxCall);
         string my = (station.MyCall ?? "").Trim();
         string firstCall = Ft8MessageBuilder.UnwrapHashed(message.Split(' ', 2)[0]) ?? "";
         bool isToMe = !string.IsNullOrEmpty(my) &&

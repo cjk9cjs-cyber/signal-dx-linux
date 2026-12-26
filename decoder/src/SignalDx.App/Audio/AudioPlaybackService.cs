@@ -16,15 +16,30 @@ public sealed class AudioPlaybackService : IDisposable
     MiniAudioEngine? _engine;
     AudioPlaybackDevice? _device;
     SoundPlayer? _player;
+    BufferProvider? _provider;
+    float _gain = 1f;
 
     public bool IsPlaying => _player?.State == PlaybackState.Playing;
     public string DeviceName { get; private set; } = "";
+
+    /// <summary>Live TX drive 0–1; takes effect immediately while playing.</summary>
+    public float Gain
+    {
+        get => _gain;
+        set
+        {
+            _gain = Math.Clamp(value, 0f, 1f);
+            if (_provider is not null)
+                _provider.Gain = _gain;
+        }
+    }
 
     public void PlayMono(float[] samples, int sampleRate, string? preferredName, float volume01)
     {
         Stop();
         if (samples is null || samples.Length == 0)
             throw new InvalidOperationException("Tune audio buffer is empty.");
+        _gain = Math.Clamp(volume01, 0f, 1f);
 
         _engine = new MiniAudioEngine();
         if (_engine.PlaybackDevices.Length == 0)
@@ -50,10 +65,10 @@ public sealed class AudioPlaybackService : IDisposable
     void Start(DeviceInfo info, float[] samples, AudioFormat format, float volume01)
     {
         _device = _engine!.InitializePlaybackDevice(info, format);
-        var provider = new BufferProvider(samples, format);
-        _player = new SoundPlayer(_engine, format, provider)
+        _provider = new BufferProvider(samples, format) { Gain = _gain };
+        _player = new SoundPlayer(_engine, format, _provider)
         {
-            Volume = Math.Clamp(volume01, 0f, 1f)
+            Volume = 1f
         };
         _device.MasterMixer.AddComponent(_player);
         _player.Play();
@@ -70,6 +85,7 @@ public sealed class AudioPlaybackService : IDisposable
 
         try { _player?.Dispose(); } catch { /* ignore */ }
         _player = null;
+        _provider = null;
         try { _device?.Stop(); } catch { /* ignore */ }
         try { _device?.Dispose(); } catch { /* ignore */ }
         _device = null;
@@ -137,6 +153,8 @@ public sealed class AudioPlaybackService : IDisposable
         readonly float[] _samples;
         int _pos;
 
+        public float Gain { get; set; } = 1f;
+
         public BufferProvider(float[] samples, AudioFormat format)
         {
             _samples = samples;
@@ -168,6 +186,13 @@ public sealed class AudioPlaybackService : IDisposable
             }
 
             _samples.AsSpan(_pos, n).CopyTo(buffer);
+            float gain = Gain;
+            if (Math.Abs(gain - 1f) >= 0.0001f)
+            {
+                for (int i = 0; i < n; i++)
+                    buffer[i] *= gain;
+            }
+
             _pos += n;
             return n;
         }

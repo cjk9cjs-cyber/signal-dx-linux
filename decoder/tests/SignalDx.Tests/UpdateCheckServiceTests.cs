@@ -69,6 +69,42 @@ public sealed class UpdateCheckServiceTests
     }
 
     [Fact]
+    public void ParseReleaseJson_PrefersLinuxZipAsset()
+    {
+        const string json = """
+        {
+          "tag_name": "v3.4.4",
+          "name": "Signal DX Linux v3.4.4",
+          "body": "Mint package",
+          "html_url": "https://github.com/cjk9cjs-cyber/signal-dx-linux/releases/tag/v3.4.4",
+          "draft": false,
+          "prerelease": false,
+          "assets": [
+            {
+              "name": "SignalDx-HOWTO.pdf",
+              "browser_download_url": "https://example.invalid/SignalDx-HOWTO.pdf",
+              "size": 12345
+            },
+            {
+              "name": "SignalDx-mint-x64.zip",
+              "browser_download_url": "https://example.invalid/SignalDx-mint-x64.zip",
+              "size": 104857600,
+              "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+            }
+          ]
+        }
+        """;
+
+        var result = UpdateCheckService.ParseReleaseJson(json, new Version(3, 4, 3));
+
+        Assert.True(result.Ok);
+        Assert.True(result.UpdateAvailable);
+        Assert.NotNull(result.Release);
+        Assert.Equal("SignalDx-mint-x64.zip", result.Release!.InstallerFileName);
+        Assert.Equal("https://example.invalid/SignalDx-mint-x64.zip", result.Release.InstallerUrl);
+    }
+
+    [Fact]
     public void ParseReleaseJson_ReportsUpToDateWhenSameOrOlder()
     {
         const string json = """

@@ -9,8 +9,8 @@ namespace SignalDx.Logging;
 public sealed record WsjtxReply(string Id, uint TimeMs, int Snr, double Dt, uint Hz, string Mode, string Message);
 
 /// <summary>
-/// Listens for WSJT-X Reply packets from companion apps. Bound to loopback only, so only
-/// software on this PC can make Signal DX transmit.
+/// Listens for WSJT-X Reply packets from companion apps.
+/// Default bind is loopback, so only software on this PC can make Signal DX transmit.
 /// </summary>
 public sealed class WsjtxUdpReceiver : IDisposable
 {
@@ -18,13 +18,18 @@ public sealed class WsjtxUdpReceiver : IDisposable
 
     readonly UdpClient _udp;
     readonly CancellationTokenSource _cts = new();
+    readonly bool _loopbackOnly;
 
     public event Action<WsjtxReply>? ReplyReceived;
     public event Action<string>? Faulted;
 
-    public WsjtxUdpReceiver(int port)
+    public WsjtxUdpReceiver(int port) : this("127.0.0.1", port) { }
+
+    public WsjtxUdpReceiver(string host, int port)
     {
-        _udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, port));
+        IPAddress bind = WsjtxUdpEndpoint.ResolveBind(host);
+        _loopbackOnly = IPAddress.IsLoopback(bind);
+        _udp = new UdpClient(new IPEndPoint(bind, port));
         _ = ReceiveLoopAsync(_cts.Token);
     }
 
@@ -35,6 +40,8 @@ public sealed class WsjtxUdpReceiver : IDisposable
             while (!ct.IsCancellationRequested)
             {
                 var packet = await _udp.ReceiveAsync(ct).ConfigureAwait(false);
+                if (_loopbackOnly && !IPAddress.IsLoopback(packet.RemoteEndPoint.Address))
+                    continue;
                 var reply = TryParseReply(packet.Buffer);
                 if (reply is not null)
                     ReplyReceived?.Invoke(reply);

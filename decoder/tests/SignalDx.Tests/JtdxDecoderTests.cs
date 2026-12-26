@@ -59,6 +59,10 @@ public class JtdxDecoderTests
         Assert.Equal("K1JT", hits.First(h => h.Hz == 1234).DxCall);
         Assert.Equal("K2XYZ", hits.First(h => h.Hz == 1500).DxCall);
         Assert.Equal("4X1TI JA3JTG -13", hits.First(h => h.Hz == 1099).Message);
+        Assert.All(hits, h => Assert.True(h.IsNew));
+
+        var again = svc.ParseOutput(stdout, station, new DateTime(2026, 11, 15, 15, 30, 15, DateTimeKind.Utc), "FT8");
+        Assert.All(again, h => Assert.True(h.IsNew));
     }
 
     [Fact]
